@@ -1,4 +1,4 @@
-﻿package com.handygrid.messaging.entity;
+package com.handygrid.messaging.entity;
 
 /**
  * Owner: Member 9

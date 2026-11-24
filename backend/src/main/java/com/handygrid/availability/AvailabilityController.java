@@ -1,4 +1,4 @@
-﻿package com.handygrid.availability;
+package com.handygrid.availability;
 
 /**
  * Owner: Member 7 & Member 8

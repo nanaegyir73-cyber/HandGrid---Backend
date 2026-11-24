@@ -1,4 +1,4 @@
-﻿package com.handygrid.calling;
+package com.handygrid.calling;
 
 /**
  * Owner: Member 9

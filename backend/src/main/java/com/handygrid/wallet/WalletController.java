@@ -1,4 +1,4 @@
-﻿package com.handygrid.wallet;
+package com.handygrid.wallet;
 
 /**
  * Owner: Member 8 & Member 10

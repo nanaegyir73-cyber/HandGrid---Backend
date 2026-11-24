@@ -1,4 +1,4 @@
-﻿package com.handygrid.review;
+package com.handygrid.review;
 
 /**
  * Owner: Shared

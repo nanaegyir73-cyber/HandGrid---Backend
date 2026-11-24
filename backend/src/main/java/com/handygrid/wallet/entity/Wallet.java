@@ -1,4 +1,4 @@
-﻿package com.handygrid.wallet.entity;
+package com.handygrid.wallet.entity;
 
 /**
  * Owner: Member 8 & Member 10

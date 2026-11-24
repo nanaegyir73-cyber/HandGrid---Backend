@@ -1,4 +1,4 @@
-﻿package com.handygrid.review.entity;
+package com.handygrid.review.entity;
 
 /**
  * Owner: Shared

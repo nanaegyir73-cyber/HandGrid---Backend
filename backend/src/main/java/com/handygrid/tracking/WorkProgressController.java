@@ -1,4 +1,4 @@
-﻿package com.handygrid.tracking;
+package com.handygrid.tracking;
 
 /**
  * Owner: Member 9

@@ -1,4 +1,4 @@
-﻿package com.handygrid.category.entity;
+package com.handygrid.category.entity;
 
 /**
  * Owner: Member 7

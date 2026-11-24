@@ -1,4 +1,4 @@
-﻿package com.handygrid.search;
+package com.handygrid.search;
 
 /**
  * Owner: Member 7

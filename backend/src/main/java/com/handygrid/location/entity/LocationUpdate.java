@@ -1,4 +1,4 @@
-﻿package com.handygrid.location.entity;
+package com.handygrid.location.entity;
 
 /**
  * Owner: Member 7 & Member 9

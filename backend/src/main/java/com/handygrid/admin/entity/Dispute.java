@@ -1,4 +1,4 @@
-﻿package com.handygrid.admin.entity;
+package com.handygrid.admin.entity;
 
 /**
  * Owner: Member 1 & Shared

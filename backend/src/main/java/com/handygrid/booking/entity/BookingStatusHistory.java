@@ -1,4 +1,4 @@
-﻿package com.handygrid.booking.entity;
+package com.handygrid.booking.entity;
 
 /**
  * Owner: Member 8

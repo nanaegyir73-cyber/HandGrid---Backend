@@ -1,4 +1,4 @@
-﻿package com.handygrid.commission;
+package com.handygrid.commission;
 
 /**
  * Owner: Member 8 & Member 10

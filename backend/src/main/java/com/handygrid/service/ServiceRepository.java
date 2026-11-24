@@ -1,4 +1,4 @@
-﻿package com.handygrid.service;
+package com.handygrid.service;
 
 /**
  * Owner: Member 7

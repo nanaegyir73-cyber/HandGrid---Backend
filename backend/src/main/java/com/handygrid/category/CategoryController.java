@@ -1,4 +1,4 @@
-﻿package com.handygrid.category;
+package com.handygrid.category;
 
 /**
  * Owner: Member 7

@@ -1,4 +1,4 @@
-﻿package com.handygrid.notification.entity;
+package com.handygrid.notification.entity;
 
 /**
  * Owner: Member 1 & Member 9

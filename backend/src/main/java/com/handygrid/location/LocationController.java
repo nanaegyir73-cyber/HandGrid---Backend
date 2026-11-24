@@ -1,4 +1,4 @@
-﻿package com.handygrid.location;
+package com.handygrid.location;
 
 /**
  * Owner: Member 7 & Member 9

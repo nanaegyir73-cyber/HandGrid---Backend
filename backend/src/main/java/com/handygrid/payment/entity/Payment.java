@@ -1,4 +1,4 @@
-﻿package com.handygrid.payment.entity;
+package com.handygrid.payment.entity;
 
 /**
  * Owner: Member 8 & Member 10

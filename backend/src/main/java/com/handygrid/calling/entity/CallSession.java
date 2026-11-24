@@ -1,4 +1,4 @@
-﻿package com.handygrid.calling.entity;
+package com.handygrid.calling.entity;
 
 /**
  * Owner: Member 9

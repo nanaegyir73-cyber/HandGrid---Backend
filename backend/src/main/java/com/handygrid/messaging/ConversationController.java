@@ -1,4 +1,4 @@
-﻿package com.handygrid.messaging;
+package com.handygrid.messaging;
 
 /**
  * Owner: Member 9

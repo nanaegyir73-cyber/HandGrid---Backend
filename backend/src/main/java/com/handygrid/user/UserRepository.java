@@ -1,8 +1,22 @@
-﻿package com.handygrid.user;
+package com.handygrid.user;
+
+import com.handygrid.user.entity.User;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
 
 /**
  * Owner: Member 6
  * Purpose: Spring Data JPA repository for User entities.
  */
-public interface UserRepository {
+@Repository
+public interface UserRepository extends JpaRepository<User, Long> {
+
+    Optional<User> findByEmailIgnoreCase(String email);
+
+    Optional<User> findByPublicId(String publicId);
+
+    boolean existsByEmailIgnoreCase(String email);
+
+    boolean existsByPhoneNumber(String phoneNumber);
 }
