@@ -1,5 +1,3 @@
-public class ProviderHours {
-    
 package com.handygrid.availability.entity;
 
 import jakarta.persistence.*;
@@ -28,58 +26,23 @@ public class ProviderHours {
     @Column(name = "is_closed", nullable = false)
     private Boolean isClosed = false;
 
-    public ProviderHours() {
-    }
+    public ProviderHours() {}
 
-    // Getters and setters
+    public Integer getId() { return id; }
+    public void setId(Integer id) { this.id = id; }
 
-    public Integer getId() {
-        return id;
-    }
+    public Integer getProviderId() { return providerId; }
+    public void setProviderId(Integer providerId) { this.providerId = providerId; }
 
-    public void setId(Integer id) {
-        this.id = id;
-    }
+    public Integer getDayOfWeek() { return dayOfWeek; }
+    public void setDayOfWeek(Integer dayOfWeek) { this.dayOfWeek = dayOfWeek; }
 
-    public Integer getProviderId() {
-        return providerId;
-    }
+    public LocalTime getStartTime() { return startTime; }
+    public void setStartTime(LocalTime startTime) { this.startTime = startTime; }
 
-    public void setProviderId(Integer providerId) {
-        this.providerId = providerId;
-    }
+    public LocalTime getEndTime() { return endTime; }
+    public void setEndTime(LocalTime endTime) { this.endTime = endTime; }
 
-    public Integer getDayOfWeek() {
-        return dayOfWeek;
-    }
-
-    public void setDayOfWeek(Integer dayOfWeek) {
-        this.dayOfWeek = dayOfWeek;
-    }
-
-    public LocalTime getStartTime() {
-        return startTime;
-    }
-
-    public void setStartTime(LocalTime startTime) {
-        this.startTime = startTime;
-    }
-
-    public LocalTime getEndTime() {
-        return endTime;
-    }
-
-    public void setEndTime(LocalTime endTime) {
-        this.endTime = endTime;
-    }
-
-    public Boolean getIsClosed() {
-        return isClosed;
-    }
-
-    public void setIsClosed(Boolean isClosed) {
-        this.isClosed = isClosed;
-    }
-}
-
+    public Boolean getIsClosed() { return isClosed; }
+    public void setIsClosed(Boolean isClosed) { this.isClosed = isClosed; }
 }
