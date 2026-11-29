@@ -4,6 +4,13 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * Booking aggregate root. Column definitions are reconciled with migration
+ * V9__booking_management.sql (the applied booking schema): INT UNSIGNED ids map to
+ * Integer, public_id VARCHAR(16), service_area/service_city VARCHAR(120),
+ * cancellation_reason VARCHAR(255). Pricing is snapshotted at creation time
+ * (quoted_amount) so later price changes never alter existing bookings.
+ */
 @Entity
 @Table(
     name = "bookings",
@@ -20,14 +27,14 @@ public class Booking {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    @Column(name = "public_id", nullable = false, unique = true, length = 10)
+    @Column(name = "public_id", nullable = false, unique = true, length = 16)
     private String publicId;
 
     @Column(name = "booking_reference", nullable = false, unique = true, length = 20)
     private String bookingReference;
 
     @Column(name = "customer_id", nullable = false)
-    private Long customerId;
+    private Integer customerId;
 
     @Column(name = "provider_id", nullable = false)
     private Integer providerId;
@@ -55,10 +62,10 @@ public class Booking {
     @Column(name = "service_address_snapshot", columnDefinition = "TEXT")
     private String serviceAddressSnapshot;
 
-    @Column(name = "service_area", length = 20)
+    @Column(name = "service_area", length = 120)
     private String serviceArea;
 
-    @Column(name = "service_city", length = 20)
+    @Column(name = "service_city", length = 120)
     private String serviceCity;
 
     @Column(name = "service_latitude", precision = 10, scale = 7)
@@ -79,7 +86,7 @@ public class Booking {
     @Column(name = "currency", nullable = false, length = 3)
     private String currency = "GHS";
 
-    @Column(name = "cancellation_reason", length = 100)
+    @Column(name = "cancellation_reason", length = 255)
     private String cancellationReason;
 
     @Column(name = "accepted_at")
@@ -120,8 +127,8 @@ public class Booking {
     public void setPublicId(String publicId) { this.publicId = publicId; }
     public String getBookingReference() { return bookingReference; }
     public void setBookingReference(String bookingReference) { this.bookingReference = bookingReference; }
-    public Long getCustomerId() { return customerId; }
-    public void setCustomerId(Long customerId) { this.customerId = customerId; }
+    public Integer getCustomerId() { return customerId; }
+    public void setCustomerId(Integer customerId) { this.customerId = customerId; }
     public Integer getProviderId() { return providerId; }
     public void setProviderId(Integer providerId) { this.providerId = providerId; }
     public Integer getServiceId() { return serviceId; }

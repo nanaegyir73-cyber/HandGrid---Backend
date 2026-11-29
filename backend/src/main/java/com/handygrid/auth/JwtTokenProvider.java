@@ -99,10 +99,10 @@ public class JwtTokenProvider {
         return parseClaims(token).getSubject();
     }
 
-    public Long getUserIdFromToken(String token) {
+    public Integer getUserIdFromToken(String token) {
         Object userId = parseClaims(token).get("userId");
         if (userId instanceof Number number) {
-            return number.longValue();
+            return number.intValue();
         }
         return null;
     }

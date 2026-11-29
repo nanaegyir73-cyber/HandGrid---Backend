@@ -1,28 +1,59 @@
 package com.handygrid.availability;
 
-import com.handygrid.availability.entity.ProviderHours;
+import com.handygrid.availability.entity.AvailabilityStatus;
 import com.handygrid.availability.entity.ProviderAvailability;
-import com.handygrid.availability.repository.ProviderHoursRepository;
+import com.handygrid.availability.entity.ProviderHours;
 import com.handygrid.availability.repository.ProviderAvailabilityRepository;
+import com.handygrid.availability.repository.ProviderHoursRepository;
+import com.handygrid.booking.BookingRepository;
+import com.handygrid.booking.entity.BookingStatus;
 
 import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Owner: Member 7 (availability) / Member 8 (booking integration)
+ * Purpose: Provider working hours, availability exceptions, bookable slot calculation,
+ * and slot-window validation used by the booking module.
+ *
+ * Booking conflict integration (fixes the previous gap where getAvailableSlots ignored
+ * availability records and existing bookings):
+ * - getAvailableSlots now removes slots that overlap UNAVAILABLE/BLOCKED availability
+ *   records and active bookings (PENDING, CONFIRMED, IN_PROGRESS).
+ * - isWithinWorkingHours / hasBlockingAvailability are used by BookingService so a
+ *   booking can only be created inside published working hours and outside blocked
+ *   windows. BookingService additionally enforces no-overlap against existing bookings.
+ */
 @Service
 public class AvailabilityService {
 
+    /** Default slot length (minutes) used by the public slot calculation. */
+    public static final int DEFAULT_SLOT_MINUTES = 60;
+
+    /** Statuses that occupy a provider's calendar and block new bookings. */
+    public static final List<BookingStatus> ACTIVE_BOOKING_STATUSES = List.of(
+            BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS);
+
+    /** Availability statuses that make a window unbookable. */
+    private static final List<AvailabilityStatus> BLOCKING_AVAILABILITY_STATUSES = List.of(
+            AvailabilityStatus.UNAVAILABLE, AvailabilityStatus.BLOCKED);
+
     private final ProviderHoursRepository providerHoursRepository;
     private final ProviderAvailabilityRepository providerAvailabilityRepository;
+    private final BookingRepository bookingRepository;
 
     public AvailabilityService(
             ProviderHoursRepository providerHoursRepository,
-            ProviderAvailabilityRepository providerAvailabilityRepository) {
+            ProviderAvailabilityRepository providerAvailabilityRepository,
+            BookingRepository bookingRepository) {
 
         this.providerHoursRepository = providerHoursRepository;
         this.providerAvailabilityRepository = providerAvailabilityRepository;
+        this.bookingRepository = bookingRepository;
     }
 
     // Retrieve a provider's working hours
@@ -56,37 +87,39 @@ public class AvailabilityService {
 
         return providerHoursRepository.save(hours);
     }
-public ProviderHours updateProviderHours(
-        Integer id, ProviderHours updatedHours) {
 
-    ProviderHours existing = providerHoursRepository.findById(id)
-            .orElseThrow(() ->
-                    new RuntimeException("Working hours record not found."));
+    public ProviderHours updateProviderHours(
+            Integer id, ProviderHours updatedHours) {
 
-    if (updatedHours.getDayOfWeek() == null ||
-            updatedHours.getDayOfWeek() < 1 ||
-            updatedHours.getDayOfWeek() > 7) {
-        throw new IllegalArgumentException(
-                "Day of week must be between 1 and 7.");
-    }
+        ProviderHours existing = providerHoursRepository.findById(id)
+                .orElseThrow(() ->
+                        new RuntimeException("Working hours record not found."));
 
-    if (!Boolean.TRUE.equals(updatedHours.getIsClosed())) {
-        if (updatedHours.getStartTime() == null ||
-                updatedHours.getEndTime() == null ||
-                !updatedHours.getStartTime()
-                        .isBefore(updatedHours.getEndTime())) {
+        if (updatedHours.getDayOfWeek() == null ||
+                updatedHours.getDayOfWeek() < 1 ||
+                updatedHours.getDayOfWeek() > 7) {
             throw new IllegalArgumentException(
-                    "Opening time must be earlier than closing time.");
+                    "Day of week must be between 1 and 7.");
         }
+
+        if (!Boolean.TRUE.equals(updatedHours.getIsClosed())) {
+            if (updatedHours.getStartTime() == null ||
+                    updatedHours.getEndTime() == null ||
+                    !updatedHours.getStartTime()
+                            .isBefore(updatedHours.getEndTime())) {
+                throw new IllegalArgumentException(
+                        "Opening time must be earlier than closing time.");
+            }
+        }
+
+        existing.setDayOfWeek(updatedHours.getDayOfWeek());
+        existing.setStartTime(updatedHours.getStartTime());
+        existing.setEndTime(updatedHours.getEndTime());
+        existing.setIsClosed(updatedHours.getIsClosed());
+
+        return providerHoursRepository.save(existing);
     }
 
-    existing.setDayOfWeek(updatedHours.getDayOfWeek());
-    existing.setStartTime(updatedHours.getStartTime());
-    existing.setEndTime(updatedHours.getEndTime());
-    existing.setIsClosed(updatedHours.getIsClosed());
-
-    return providerHoursRepository.save(existing);
-}
     // Retrieve a provider's availability records
     public List<ProviderAvailability> getProviderAvailability(Integer providerId) {
         return providerAvailabilityRepository.findByProviderId(providerId);
@@ -119,87 +152,152 @@ public ProviderHours updateProviderHours(
 
         return providerAvailabilityRepository.save(availability);
     }
+
     public ProviderAvailability updateAvailability(
-        Integer id, ProviderAvailability updatedAvailability) {
+            Integer id, ProviderAvailability updatedAvailability) {
 
-    ProviderAvailability existing = providerAvailabilityRepository
-            .findById(id)
-            .orElseThrow(() ->
-                    new RuntimeException("Availability record not found."));
+        ProviderAvailability existing = providerAvailabilityRepository
+                .findById(id)
+                .orElseThrow(() ->
+                        new RuntimeException("Availability record not found."));
 
-    if (updatedAvailability.getStartsAt() == null ||
-            updatedAvailability.getEndsAt() == null ||
-            !updatedAvailability.getStartsAt()
-                    .isBefore(updatedAvailability.getEndsAt())) {
-        throw new IllegalArgumentException(
-                "Start time must be earlier than end time.");
+        if (updatedAvailability.getStartsAt() == null ||
+                updatedAvailability.getEndsAt() == null ||
+                !updatedAvailability.getStartsAt()
+                        .isBefore(updatedAvailability.getEndsAt())) {
+            throw new IllegalArgumentException(
+                    "Start time must be earlier than end time.");
+        }
+
+        if (updatedAvailability.getStartsAt().isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException(
+                    "Availability cannot start in the past.");
+        }
+
+        existing.setStartsAt(updatedAvailability.getStartsAt());
+        existing.setEndsAt(updatedAvailability.getEndsAt());
+        existing.setAvailabilityStatus(
+                updatedAvailability.getAvailabilityStatus());
+        existing.setServiceId(updatedAvailability.getServiceId());
+        existing.setNote(updatedAvailability.getNote());
+
+        return providerAvailabilityRepository.save(existing);
     }
 
-    if (updatedAvailability.getStartsAt().isBefore(LocalDateTime.now())) {
-        throw new IllegalArgumentException(
-                "Availability cannot start in the past.");
+    public void deleteAvailability(Integer id) {
+
+        if (!providerAvailabilityRepository.existsById(id)) {
+            throw new RuntimeException("Availability record not found.");
+        }
+
+        providerAvailabilityRepository.deleteById(id);
     }
 
-    existing.setStartsAt(updatedAvailability.getStartsAt());
-    existing.setEndsAt(updatedAvailability.getEndsAt());
-    existing.setAvailabilityStatus(
-            updatedAvailability.getAvailabilityStatus());
-    existing.setServiceId(updatedAvailability.getServiceId());
-    existing.setNote(updatedAvailability.getNote());
+    public void deleteProviderHours(Integer id) {
 
-    return providerAvailabilityRepository.save(existing);
-}
+        if (!providerHoursRepository.existsById(id)) {
+            throw new RuntimeException("Working hours record not found.");
+        }
 
-public void deleteAvailability(Integer id) {
-
-    if (!providerAvailabilityRepository.existsById(id)) {
-        throw new RuntimeException("Availability record not found.");
+        providerHoursRepository.deleteById(id);
     }
 
-    providerAvailabilityRepository.deleteById(id);
-}
-public void deleteProviderHours(Integer id) {
+    /**
+     * Hourly bookable slots for a provider on a date, calculated from provider_hours
+     * and then filtered against:
+     * (1) provider_availability exceptions (UNAVAILABLE / BLOCKED windows),
+     * (2) existing active bookings (PENDING, CONFIRMED, IN_PROGRESS).
+     */
+    public List<LocalDateTime> getAvailableSlots(
+            Integer providerId, LocalDate date) {
 
-    if (!providerHoursRepository.existsById(id)) {
-        throw new RuntimeException("Working hours record not found.");
-    }
+        List<LocalDateTime> slots = new ArrayList<>();
 
-    providerHoursRepository.deleteById(id);
-}
-public List<LocalDateTime> getAvailableSlots(
-        Integer providerId, LocalDate date) {
+        ProviderHours hours = findHoursForDate(providerId, date);
+        if (hours == null || Boolean.TRUE.equals(hours.getIsClosed())) {
+            return slots;
+        }
 
-    List<ProviderHours> workingHours =
-            providerHoursRepository.findByProviderId(providerId);
+        List<ProviderAvailability> blockingWindows =
+                providerAvailabilityRepository.findOverlapping(
+                        providerId,
+                        BLOCKING_AVAILABILITY_STATUSES,
+                        date.atStartOfDay(),
+                        date.plusDays(1).atStartOfDay());
 
-    int dayOfWeek = date.getDayOfWeek().getValue();
+        List<BookingStatus> activeStatuses = ACTIVE_BOOKING_STATUSES;
 
-    ProviderHours hours = workingHours.stream()
-            .filter(h -> h.getDayOfWeek() == dayOfWeek)
-            .findFirst()
-            .orElse(null);
+        LocalTime cursor = hours.getStartTime();
+        while (!cursor.plusMinutes(DEFAULT_SLOT_MINUTES).isAfter(hours.getEndTime())) {
 
-    List<LocalDateTime> slots = new java.util.ArrayList<>();
+            LocalDateTime slotStart = date.atTime(cursor);
+            LocalDateTime slotEnd = slotStart.plusMinutes(DEFAULT_SLOT_MINUTES);
 
-    if (hours == null || Boolean.TRUE.equals(hours.getIsClosed())) {
+            if (slotStart.isAfter(LocalDateTime.now())
+                    && !overlapsAny(blockingWindows.stream()
+                            .map(a -> new Window(a.getStartsAt(), a.getEndsAt()))
+                            .toList(), slotStart, slotEnd)
+                    && !bookingRepository.hasProviderConflict(
+                            providerId, slotStart, slotEnd, activeStatuses)) {
+                slots.add(slotStart);
+            }
+
+            cursor = cursor.plusMinutes(DEFAULT_SLOT_MINUTES);
+        }
+
         return slots;
     }
 
-    LocalTime start = hours.getStartTime();
-    LocalTime end = hours.getEndTime();
-List<ProviderAvailability> availabilityRecords =
-        providerAvailabilityRepository.findByProviderId(providerId);
-    while (!start.plusMinutes(60).isAfter(end)) {
-
-        LocalDateTime slotStart = date.atTime(start);
-
-        if (slotStart.isAfter(LocalDateTime.now())) {
-            slots.add(slotStart);
+    /**
+     * True when the whole [start, end] window falls inside the provider's working
+     * hours for the day of {@code start}. Windows that cross midnight are rejected
+     * (working hours are defined per calendar day).
+     */
+    public boolean isWithinWorkingHours(Integer providerId, LocalDateTime start, LocalDateTime end) {
+        if (start == null || end == null || !start.isBefore(end)) {
+            return false;
         }
-
-        start = start.plusMinutes(60);
+        if (!start.toLocalDate().equals(end.toLocalDate())) {
+            return false; // booking window must not cross into the next day
+        }
+        ProviderHours hours = findHoursForDate(providerId, start.toLocalDate());
+        if (hours == null || Boolean.TRUE.equals(hours.getIsClosed())) {
+            return false;
+        }
+        LocalTime startTime = start.toLocalTime();
+        LocalTime endTime = end.toLocalTime();
+        return !startTime.isBefore(hours.getStartTime())
+                && !endTime.isAfter(hours.getEndTime());
     }
 
-    return slots;
-}
+    /**
+     * True when any provider_availability record with status UNAVAILABLE or BLOCKED
+     * overlaps the requested window (service-specific records take priority: a
+     * service-specific UNAVAILABLE only blocks that service; provider-wide records
+     * block everything).
+     */
+    public boolean hasBlockingAvailability(
+            Integer providerId, Integer serviceId, LocalDateTime start, LocalDateTime end) {
+
+        List<ProviderAvailability> overlaps = providerAvailabilityRepository.findOverlapping(
+                providerId, BLOCKING_AVAILABILITY_STATUSES, start, end);
+
+        return overlaps.stream().anyMatch(a ->
+                a.getServiceId() == null || serviceId == null || a.getServiceId().equals(serviceId));
+    }
+
+    private ProviderHours findHoursForDate(Integer providerId, LocalDate date) {
+        int dayOfWeek = date.getDayOfWeek().getValue();
+        return providerHoursRepository.findByProviderId(providerId).stream()
+                .filter(h -> h.getDayOfWeek() != null && h.getDayOfWeek() == dayOfWeek)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private boolean overlapsAny(List<Window> windows, LocalDateTime start, LocalDateTime end) {
+        return windows.stream().anyMatch(w -> w.start().isBefore(end) && w.end().isAfter(start));
+    }
+
+    private record Window(LocalDateTime start, LocalDateTime end) {
+    }
 }
