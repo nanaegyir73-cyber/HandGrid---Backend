@@ -1,8 +1,7 @@
 package com.handygrid.booking;
 
-/**
- * Owner: Member 8
- * Purpose: Spring Data JPA repository for Booking entities.
- */
-public interface BookingRepository {
+import com.handygrid.booking.entity.Booking;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface BookingRepository extends JpaRepository<Booking, Long> {
 }
