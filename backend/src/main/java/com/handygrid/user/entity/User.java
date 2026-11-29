@@ -22,6 +22,9 @@ import java.util.UUID;
 @Table(name = "users")
 public class User extends BaseEntity {
 
+    // The schema normalizes fixed-length CHAR columns to VARCHAR for Java-mapped
+    // columns (V10 reconcile): CHAR reports Types#CHAR on MySQL but Types#VARCHAR on
+    // MariaDB-compatible drivers, which would make validation dialect-dependent.
     @Column(name = "public_id", nullable = false, unique = true, length = 36)
     private String publicId;
 

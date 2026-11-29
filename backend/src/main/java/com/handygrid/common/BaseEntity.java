@@ -13,13 +13,20 @@ import java.time.ZoneOffset;
 /**
  * Owner: Member 1 (Foundation / Integration)
  * Purpose: Shared JPA mapped superclass providing common audit fields (id, createdAt, updatedAt).
+ *
+ * ID strategy: the HandyGrid MySQL schema uses INT UNSIGNED for primary keys
+ * (docs/database/handygrid_db.sql, migrations V1-V10). INT UNSIGNED is mapped to Java
+ * Integer because Hibernate reports `int unsigned` as Types#INTEGER; a Long field fails
+ * schema validation with "found [int unsigned], but expecting [bigint]". Integer covers
+ * positive ids up to 2,147,483,647, the practical id space for this product. Values that
+ * legitimately need long (epoch millis, monetary amounts) keep their own types.
  */
 @MappedSuperclass
 public abstract class BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private Integer id;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -41,11 +48,11 @@ public abstract class BaseEntity {
         this.updatedAt = LocalDateTime.now(ZoneOffset.UTC);
     }
 
-    public Long getId() {
+    public Integer getId() {
         return id;
     }
 
-    public void setId(Long id) {
+    public void setId(Integer id) {
         this.id = id;
     }
 

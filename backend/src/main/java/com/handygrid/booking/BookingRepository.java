@@ -18,12 +18,12 @@ public interface BookingRepository extends JpaRepository<Booking, Integer> {
 
     Optional<Booking> findByBookingReference(String bookingReference);
 
-    List<Booking> findByCustomerIdOrderByCreatedAtDesc(Long customerId);
+    List<Booking> findByCustomerIdOrderByCreatedAtDesc(Integer customerId);
 
     List<Booking> findByProviderIdOrderByCreatedAtDesc(Integer providerId);
 
     List<Booking> findByCustomerIdAndStatusOrderByCreatedAtDesc(
-        Long customerId, BookingStatus status
+        Integer customerId, BookingStatus status
     );
 
     List<Booking> findByProviderIdAndStatusOrderByCreatedAtDesc(

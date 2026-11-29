@@ -40,6 +40,9 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // MariaDB driver for MysqlSchemaMigrationIT runs against MariaDB-compatible servers
+    // (mysql-connector-j cannot extract metadata from MariaDB 11.8; production uses MySQL).
+    testRuntimeOnly 'org.mariadb.jdbc:mariadb-java-client'
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -48,5 +51,14 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // Forward the opt-in switches for MysqlSchemaMigrationIT (see that class) from the
+    // Gradle command line into the test JVM: ./gradlew test -Dhandygrid.it.mysql=true
+    ['handygrid.it.mysql', 'handygrid.it.dbUrl', 'handygrid.it.dbUser', 'handygrid.it.dbPass']
+        .forEach { name ->
+            def value = System.getProperty(name)
+            if (value != null) {
+                systemProperty name, value
+            }
+        }
 }
 
