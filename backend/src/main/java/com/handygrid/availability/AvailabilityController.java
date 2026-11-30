@@ -79,4 +79,13 @@ public List<LocalDateTime> getAvailableSlots(
     }
     return availabilityService.getAvailableSlots(providerId, date);
 }
+@GetMapping("/dates/{providerId}")
+public List<LocalDate> getAvailableDates(
+        @PathVariable Integer providerId,
+        @RequestParam(required = false) Integer serviceId,
+        @RequestParam(required = false) Integer pricingOptionId) {
+
+    return availabilityService.getAvailableDates(
+            providerId, serviceId, pricingOptionId);
+}
 }

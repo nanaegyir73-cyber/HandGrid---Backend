@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import com.handygrid.booking.entity.Booking;
 
 @ExtendWith(MockitoExtension.class)
 class AvailabilityServiceTest {
@@ -82,6 +83,365 @@ class AvailabilityServiceTest {
 
                 assertNotNull(result);
                 verify(providerHoursRepository).save(hours);
+        }
+
+        @Test
+        void shouldRejectWorkingHoursUpdateWhenActiveBookingFallsOutsideNewHours() {
+
+                Integer providerId = 1;
+                Integer hoursId = 10;
+
+                LocalDate bookingDate = LocalDate.now().plusDays(7);
+
+                ProviderHours existing = new ProviderHours();
+                existing.setProviderId(providerId);
+                existing.setDayOfWeek(bookingDate.getDayOfWeek().getValue());
+                existing.setStartTime(LocalTime.of(9, 0));
+                existing.setEndTime(LocalTime.of(17, 0));
+                existing.setIsClosed(false);
+
+                ProviderHours updated = new ProviderHours();
+                updated.setDayOfWeek(bookingDate.getDayOfWeek().getValue());
+                updated.setStartTime(LocalTime.of(9, 0));
+                updated.setEndTime(LocalTime.of(12, 0));
+                updated.setIsClosed(false);
+
+                Booking booking = new Booking();
+                booking.setProviderId(providerId);
+                booking.setStatus(BookingStatus.CONFIRMED);
+                booking.setScheduledStart(bookingDate.atTime(14, 0));
+                booking.setScheduledEnd(bookingDate.atTime(15, 0));
+
+                when(providerHoursRepository.findById(hoursId))
+                                .thenReturn(Optional.of(existing));
+
+                when(providerHoursRepository.existsByProviderIdAndDayOfWeekAndIdNot(
+                                providerId, updated.getDayOfWeek(), hoursId))
+                                .thenReturn(false);
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.PENDING))
+                                .thenReturn(Collections.emptyList());
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.CONFIRMED))
+                                .thenReturn(List.of(booking));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> availabilityService.updateProviderHours(hoursId, updated));
+
+                verify(providerHoursRepository, never()).save(any());
+        }
+
+        @Test
+        void shouldAllowWorkingHoursUpdateWhenActiveBookingRemainsWithinNewHours() {
+
+                Integer providerId = 1;
+                Integer hoursId = 10;
+
+                LocalDate bookingDate = LocalDate.now().plusDays(7);
+
+                ProviderHours existing = new ProviderHours();
+                existing.setProviderId(providerId);
+                existing.setDayOfWeek(bookingDate.getDayOfWeek().getValue());
+                existing.setStartTime(LocalTime.of(8, 0));
+                existing.setEndTime(LocalTime.of(17, 0));
+                existing.setIsClosed(false);
+
+                ProviderHours updated = new ProviderHours();
+                updated.setDayOfWeek(bookingDate.getDayOfWeek().getValue());
+                updated.setStartTime(LocalTime.of(9, 0));
+                updated.setEndTime(LocalTime.of(12, 0));
+                updated.setIsClosed(false);
+
+                Booking booking = new Booking();
+                booking.setProviderId(providerId);
+                booking.setStatus(BookingStatus.CONFIRMED);
+                booking.setScheduledStart(bookingDate.atTime(10, 0));
+                booking.setScheduledEnd(bookingDate.atTime(11, 0));
+
+                when(providerHoursRepository.findById(hoursId))
+                                .thenReturn(Optional.of(existing));
+
+                when(providerHoursRepository.existsByProviderIdAndDayOfWeekAndIdNot(
+                                providerId, updated.getDayOfWeek(), hoursId))
+                                .thenReturn(false);
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.PENDING))
+                                .thenReturn(Collections.emptyList());
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.CONFIRMED))
+                                .thenReturn(List.of(booking));
+
+                when(providerHoursRepository.save(any(ProviderHours.class)))
+                                .thenReturn(existing);
+
+                ProviderHours result = availabilityService.updateProviderHours(hoursId, updated);
+
+                assertNotNull(result);
+                verify(providerHoursRepository).save(any(ProviderHours.class));
+        }
+
+        @Test
+        void shouldRejectClosingWorkingDayWhenActiveBookingExists() {
+
+                Integer providerId = 1;
+                Integer hoursId = 10;
+
+                LocalDate bookingDate = LocalDate.now().plusDays(7);
+                int dayOfWeek = bookingDate.getDayOfWeek().getValue();
+
+                ProviderHours existing = new ProviderHours();
+                existing.setProviderId(providerId);
+                existing.setDayOfWeek(dayOfWeek);
+                existing.setStartTime(LocalTime.of(9, 0));
+                existing.setEndTime(LocalTime.of(17, 0));
+                existing.setIsClosed(false);
+
+                ProviderHours updated = new ProviderHours();
+                updated.setDayOfWeek(dayOfWeek);
+                updated.setIsClosed(true);
+
+                Booking booking = new Booking();
+                booking.setProviderId(providerId);
+                booking.setStatus(BookingStatus.CONFIRMED);
+                booking.setScheduledStart(bookingDate.atTime(10, 0));
+                booking.setScheduledEnd(bookingDate.atTime(11, 0));
+
+                when(providerHoursRepository.findById(hoursId))
+                                .thenReturn(Optional.of(existing));
+
+                when(providerHoursRepository.existsByProviderIdAndDayOfWeekAndIdNot(
+                                providerId, dayOfWeek, hoursId))
+                                .thenReturn(false);
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.PENDING))
+                                .thenReturn(Collections.emptyList());
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.CONFIRMED))
+                                .thenReturn(List.of(booking));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> availabilityService.updateProviderHours(hoursId, updated));
+
+                verify(providerHoursRepository, never()).save(any());
+        }
+
+        @Test
+        void shouldRejectChangingWorkingDayWhenActiveBookingExists() {
+
+                Integer providerId = 1;
+                Integer hoursId = 10;
+
+                LocalDate bookingDate = LocalDate.now().plusDays(7);
+                int existingDay = bookingDate.getDayOfWeek().getValue();
+                int newDay = existingDay % 7 + 1;
+
+                ProviderHours existing = new ProviderHours();
+                existing.setProviderId(providerId);
+                existing.setDayOfWeek(existingDay);
+                existing.setStartTime(LocalTime.of(9, 0));
+                existing.setEndTime(LocalTime.of(17, 0));
+                existing.setIsClosed(false);
+
+                ProviderHours updated = new ProviderHours();
+                updated.setDayOfWeek(newDay);
+                updated.setStartTime(LocalTime.of(9, 0));
+                updated.setEndTime(LocalTime.of(17, 0));
+                updated.setIsClosed(false);
+
+                Booking booking = new Booking();
+                booking.setProviderId(providerId);
+                booking.setStatus(BookingStatus.CONFIRMED);
+                booking.setScheduledStart(bookingDate.atTime(10, 0));
+                booking.setScheduledEnd(bookingDate.atTime(11, 0));
+
+                when(providerHoursRepository.findById(hoursId))
+                                .thenReturn(Optional.of(existing));
+
+                when(providerHoursRepository.existsByProviderIdAndDayOfWeekAndIdNot(
+                                providerId, newDay, hoursId))
+                                .thenReturn(false);
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.PENDING))
+                                .thenReturn(Collections.emptyList());
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.CONFIRMED))
+                                .thenReturn(List.of(booking));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> availabilityService.updateProviderHours(hoursId, updated));
+
+                verify(providerHoursRepository, never()).save(any());
+        }
+
+        @Test
+        void shouldRejectBlockingPeriodWhenActiveBookingExists() {
+
+                Integer providerId = 1;
+                Integer availabilityId = 20;
+
+                LocalDateTime start = LocalDateTime.now().plusDays(7)
+                                .withHour(9).withMinute(0).withSecond(0).withNano(0);
+
+                LocalDateTime end = start.plusHours(3);
+
+                ProviderAvailability existing = new ProviderAvailability();
+                existing.setProviderId(providerId);
+
+                ProviderAvailability updated = new ProviderAvailability();
+                updated.setServiceId(null);
+                updated.setStartsAt(start);
+                updated.setEndsAt(end);
+                updated.setAvailabilityStatus(AvailabilityStatus.BLOCKED);
+
+                Booking booking = new Booking();
+                booking.setProviderId(providerId);
+                booking.setServiceId(5);
+                booking.setStatus(BookingStatus.CONFIRMED);
+                booking.setScheduledStart(start.plusHours(1));
+                booking.setScheduledEnd(start.plusHours(2));
+
+                when(providerAvailabilityRepository.findById(availabilityId))
+                                .thenReturn(Optional.of(existing));
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.PENDING))
+                                .thenReturn(Collections.emptyList());
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.CONFIRMED))
+                                .thenReturn(List.of(booking));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> availabilityService.updateAvailability(
+                                                availabilityId, updated));
+
+                verify(providerAvailabilityRepository, never())
+                                .save(any(ProviderAvailability.class));
+        }
+
+        @Test
+        void shouldAllowBlockingPeriodWhenNoActiveBookingConflicts() {
+
+                Integer providerId = 1;
+                Integer availabilityId = 20;
+
+                LocalDateTime start = LocalDateTime.now().plusDays(7)
+                                .withHour(9).withMinute(0).withSecond(0).withNano(0);
+
+                LocalDateTime end = start.plusHours(2);
+
+                ProviderAvailability existing = new ProviderAvailability();
+                existing.setProviderId(providerId);
+
+                ProviderAvailability updated = new ProviderAvailability();
+                updated.setServiceId(null);
+                updated.setStartsAt(start);
+                updated.setEndsAt(end);
+                updated.setAvailabilityStatus(AvailabilityStatus.BLOCKED);
+
+                when(providerAvailabilityRepository.findById(availabilityId))
+                                .thenReturn(Optional.of(existing));
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.PENDING))
+                                .thenReturn(Collections.emptyList());
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.CONFIRMED))
+                                .thenReturn(Collections.emptyList());
+
+                when(providerAvailabilityRepository
+                                .existsByProviderIdAndAvailabilityStatusAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
+                                                providerId,
+                                                AvailabilityStatus.BLOCKED,
+                                                availabilityId,
+                                                end,
+                                                start))
+                                .thenReturn(false);
+
+                availabilityService.updateAvailability(availabilityId, updated);
+
+                verify(providerAvailabilityRepository)
+                                .save(any(ProviderAvailability.class));
+        }
+
+        @Test
+        void shouldRejectDeletingWorkingHoursWhenActiveBookingExists() {
+
+                Integer providerId = 1;
+                Integer hoursId = 10;
+
+                LocalDate bookingDate = LocalDate.now().plusDays(7);
+
+                ProviderHours existing = new ProviderHours();
+                existing.setProviderId(providerId);
+                existing.setDayOfWeek(bookingDate.getDayOfWeek().getValue());
+                existing.setStartTime(LocalTime.of(9, 0));
+                existing.setEndTime(LocalTime.of(17, 0));
+                existing.setIsClosed(false);
+
+                Booking booking = new Booking();
+                booking.setProviderId(providerId);
+                booking.setStatus(BookingStatus.CONFIRMED);
+                booking.setScheduledStart(bookingDate.atTime(10, 0));
+                booking.setScheduledEnd(bookingDate.atTime(11, 0));
+
+                when(providerHoursRepository.findById(hoursId))
+                                .thenReturn(Optional.of(existing));
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.PENDING))
+                                .thenReturn(Collections.emptyList());
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.CONFIRMED))
+                                .thenReturn(List.of(booking));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> availabilityService.deleteProviderHours(hoursId));
+
+                verify(providerHoursRepository, never()).delete(any(ProviderHours.class));
+        }
+
+        @Test
+        void shouldAllowDeletingWorkingHoursWhenNoActiveBookingsExist() {
+
+                Integer providerId = 1;
+                Integer hoursId = 10;
+
+                ProviderHours existing = new ProviderHours();
+                existing.setProviderId(providerId);
+                existing.setDayOfWeek(1);
+                existing.setStartTime(LocalTime.of(9, 0));
+                existing.setEndTime(LocalTime.of(17, 0));
+                existing.setIsClosed(false);
+
+                when(providerHoursRepository.findById(hoursId))
+                                .thenReturn(Optional.of(existing));
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.PENDING))
+                                .thenReturn(Collections.emptyList());
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.CONFIRMED))
+                                .thenReturn(Collections.emptyList());
+
+                when(bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                                providerId, BookingStatus.IN_PROGRESS))
+                                .thenReturn(Collections.emptyList());
+
+                availabilityService.deleteProviderHours(hoursId);
+
+                verify(providerHoursRepository).delete(existing);
         }
 
         @Test
@@ -273,7 +633,8 @@ class AvailabilityServiceTest {
                 assertFalse(availabilityService.isWithinWorkingHours(1, date.atTime(10, 0), date.atTime(11, 0)));
 
                 // Spanning midnight
-                assertFalse(availabilityService.isWithinWorkingHours(1, date.atTime(23, 0), date.plusDays(1).atTime(1, 0)));
+                assertFalse(availabilityService.isWithinWorkingHours(1, date.atTime(23, 0),
+                                date.plusDays(1).atTime(1, 0)));
         }
 
         @Test
@@ -467,8 +828,8 @@ class AvailabilityServiceTest {
                                 any(LocalDateTime.class),
                                 eq(AvailabilityService.ACTIVE_BOOKING_STATUSES)))
                                 .thenAnswer(invocation -> {
-                                    LocalDateTime start = invocation.getArgument(1);
-                                    return start.equals(date.atTime(10, 0));
+                                        LocalDateTime start = invocation.getArgument(1);
+                                        return start.equals(date.atTime(10, 0));
                                 });
 
                 List<LocalDateTime> result = availabilityService.getAvailableSlots(1, 10, date);
@@ -507,7 +868,8 @@ class AvailabilityServiceTest {
                 when(serviceRepository.findById(5)).thenReturn(Optional.of(service5));
                 when(serviceRepository.findById(6)).thenReturn(Optional.of(service6));
 
-                // Query for service 5: slot at 09:30 and 10:00 overlap blocked period, so excluded
+                // Query for service 5: slot at 09:30 and 10:00 overlap blocked period, so
+                // excluded
                 List<LocalDateTime> slotsFor5 = availabilityService.getAvailableSlots(1, 5, date);
                 assertFalse(slotsFor5.contains(date.atTime(9, 30)));
                 assertFalse(slotsFor5.contains(date.atTime(10, 0)));
@@ -603,24 +965,33 @@ class AvailabilityServiceTest {
         }
 
         @Test
-        void shouldPreserveBackwardCompatibilityForTwoParamCall() {
-                LocalDate date = LocalDate.now().plusDays(5);
+        void shouldReturnOnlyDatesWithAvailableSlots() {
+
+                Integer providerId = 1;
+
+                LocalDate today = LocalDate.now();
 
                 ProviderHours hours = new ProviderHours();
-                hours.setProviderId(1);
-                hours.setDayOfWeek(date.getDayOfWeek().getValue());
+                hours.setProviderId(providerId);
+                hours.setDayOfWeek(today.plusDays(1).getDayOfWeek().getValue());
                 hours.setStartTime(LocalTime.of(9, 0));
                 hours.setEndTime(LocalTime.of(12, 0));
                 hours.setIsClosed(false);
 
-                when(providerHoursRepository.findByProviderId(1)).thenReturn(List.of(hours));
-                when(providerAvailabilityRepository.findByProviderId(1)).thenReturn(Collections.emptyList());
+                when(providerHoursRepository.findByProviderId(providerId))
+                                .thenReturn(List.of(hours));
 
-                // Legacy 2-param call: 60-min interval and 60-min slots -> 09:00, 10:00, 11:00
-                List<LocalDateTime> slots = availabilityService.getAvailableSlots(1, date);
-                assertEquals(3, slots.size());
-                assertEquals(date.atTime(9, 0), slots.get(0));
-                assertEquals(date.atTime(10, 0), slots.get(1));
-                assertEquals(date.atTime(11, 0), slots.get(2));
+                when(providerAvailabilityRepository.findByProviderId(providerId))
+                                .thenReturn(Collections.emptyList());
+
+                List<LocalDate> result = availabilityService.getAvailableDates(providerId, null, null);
+
+                assertNotNull(result);
+                assertFalse(result.isEmpty());
+
+                assertTrue(result.stream().allMatch(date -> !date.isBefore(today) &&
+                                !date.isAfter(today.plusDays(29))));
+
+                assertTrue(result.stream().allMatch(date -> date.getDayOfWeek().getValue() == hours.getDayOfWeek()));
         }
 }

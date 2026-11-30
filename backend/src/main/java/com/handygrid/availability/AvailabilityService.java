@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import com.handygrid.booking.entity.Booking;
 
 /**
  * Owner: Member 7 (availability) / Member 8 (booking integration)
@@ -156,7 +157,7 @@ public class AvailabilityService {
                         "Opening time must be earlier than closing time.");
             }
         }
-
+validateHoursAgainstActiveBookings(existing, updatedHours);
         existing.setDayOfWeek(updatedHours.getDayOfWeek());
         existing.setStartTime(updatedHours.getStartTime());
         existing.setEndTime(updatedHours.getEndTime());
@@ -228,6 +229,12 @@ public class AvailabilityService {
             throw new IllegalArgumentException(
                     "Availability cannot start in the past.");
         }
+        validateAvailabilityAgainstActiveBookings(
+        existing.getProviderId(),
+        updatedAvailability.getServiceId(),
+        updatedAvailability.getStartsAt(),
+        updatedAvailability.getEndsAt(),
+        updatedAvailability.getAvailabilityStatus());
         boolean hasOverlap = providerAvailabilityRepository
                 .existsByProviderIdAndAvailabilityStatusAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
                         existing.getProviderId(),
@@ -251,24 +258,43 @@ public class AvailabilityService {
         return providerAvailabilityRepository.save(existing);
     }
 
-    public void deleteAvailability(Integer id) {
+   public void deleteAvailability(Integer id) {
 
-        if (!providerAvailabilityRepository.existsById(id)) {
-            throw new RuntimeException("Availability record not found.");
+    ProviderAvailability existing = providerAvailabilityRepository
+            .findById(id)
+            .orElseThrow(() -> new RuntimeException(
+                    "Availability record not found."));
+
+    providerAvailabilityRepository.delete(existing);
+}
+
+  public void deleteProviderHours(Integer id) {
+
+    ProviderHours existing = providerHoursRepository.findById(id)
+            .orElseThrow(() -> new RuntimeException(
+                    "Working hours record not found."));
+
+    for (BookingStatus status : ACTIVE_BOOKING_STATUSES) {
+
+        List<Booking> bookings =
+                bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                        existing.getProviderId(), status);
+
+        boolean hasBookings = bookings.stream()
+                .anyMatch(booking ->
+                        booking.getScheduledStart() != null &&
+                        booking.getScheduledStart()
+                                .getDayOfWeek().getValue()
+                                == existing.getDayOfWeek());
+
+        if (hasBookings) {
+            throw new IllegalArgumentException(
+                    "Cannot delete working hours because active bookings exist on this day.");
         }
-
-        providerAvailabilityRepository.deleteById(id);
     }
 
-    public void deleteProviderHours(Integer id) {
-
-        if (!providerHoursRepository.existsById(id)) {
-            throw new RuntimeException("Working hours record not found.");
-        }
-
-        providerHoursRepository.deleteById(id);
-    }
-
+    providerHoursRepository.delete(existing);
+}
     /**
      * Backward-compatible slot calculation using fixed 60-minute slots and
      * intervals.
@@ -491,4 +517,117 @@ public class AvailabilityService {
                         && start.isBefore(record.getEndsAt()) && end.isAfter(record.getStartsAt()))
                 .anyMatch(record -> record.getServiceId() == null || record.getServiceId().equals(serviceId));
     }
+   public List<LocalDate> getAvailableDates(
+        Integer providerId,
+        Integer serviceId,
+        Integer pricingOptionId) {
+
+    if (providerId == null) {
+        return Collections.emptyList();
+    }
+
+    List<LocalDate> availableDates = new ArrayList<>();
+
+    LocalDate today = LocalDate.now();
+
+    for (int i = 0; i < 30; i++) {
+        LocalDate date = today.plusDays(i);
+
+        List<LocalDateTime> slots = getAvailableSlots(
+                providerId,
+                serviceId,
+                pricingOptionId,
+                date);
+
+        if (!slots.isEmpty()) {
+            availableDates.add(date);
+        }
+    }
+
+    return availableDates;
+}
+
+// ADD THE NEW METHOD BELOW getAvailableDates()
+
+private void validateAvailabilityAgainstActiveBookings(
+        Integer providerId,
+        Integer serviceId,
+        LocalDateTime startsAt,
+        LocalDateTime endsAt,
+        AvailabilityStatus status) {
+
+    if (status != AvailabilityStatus.UNAVAILABLE &&
+            status != AvailabilityStatus.BLOCKED) {
+        return;
+    }
+
+    for (BookingStatus bookingStatus : ACTIVE_BOOKING_STATUSES) {
+
+        List<Booking> bookings =
+                bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                        providerId, bookingStatus);
+
+        for (Booking booking : bookings) {
+
+            if (booking.getScheduledStart() == null) {
+                continue;
+            }
+
+            if (serviceId != null &&
+                    !serviceId.equals(booking.getServiceId())) {
+                continue;
+            }
+
+            LocalDateTime bookingEnd = booking.getScheduledEnd() != null
+                    ? booking.getScheduledEnd()
+                    : booking.getScheduledStart();
+
+            boolean overlaps =
+                    booking.getScheduledStart().isBefore(endsAt) &&
+                    bookingEnd.isAfter(startsAt);
+
+            if (overlaps) {
+                throw new IllegalArgumentException(
+                        "Cannot block this period because an active booking already exists.");
+            }
+        }
+    }
+}
+
+private void validateHoursAgainstActiveBookings(
+        ProviderHours existing,
+        ProviderHours updatedHours) {
+
+    for (BookingStatus status : ACTIVE_BOOKING_STATUSES) {
+
+        List<Booking> bookings =
+                bookingRepository.findByProviderIdAndStatusOrderByCreatedAtDesc(
+                        existing.getProviderId(), status);
+
+        for (Booking booking : bookings) {
+
+            if (booking.getScheduledStart() == null ||
+                    booking.getScheduledStart().getDayOfWeek().getValue()
+                            != existing.getDayOfWeek()) {
+                continue;
+            }
+
+            if (!existing.getDayOfWeek().equals(updatedHours.getDayOfWeek())) {
+                throw new IllegalArgumentException(
+                        "Cannot change this working day because active bookings exist on it.");
+            }
+
+            if (Boolean.TRUE.equals(updatedHours.getIsClosed()) ||
+                    booking.getScheduledEnd() == null ||
+                    booking.getScheduledStart().toLocalTime()
+                            .isBefore(updatedHours.getStartTime()) ||
+                    booking.getScheduledEnd().toLocalTime()
+                            .isAfter(updatedHours.getEndTime())) {
+
+                throw new IllegalArgumentException(
+                        "Cannot update working hours because active bookings would fall outside the new schedule.");
+            }
+        }
+    }
+}
 }
