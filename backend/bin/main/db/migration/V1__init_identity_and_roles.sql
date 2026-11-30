@@ -1,8 +1,14 @@
 -- Owner: Member 10 / Member 11 | Tables: users, roles, permissions, role_permissions, user_roles, user_addresses, user_sessions, password_resets, verification_codes
+--
+-- RECONCILED (booking-management repair): primary keys changed from BIGINT/SMALLINT UNSIGNED
+-- to INT UNSIGNED to match the intended HandyGrid schema (docs/database/handygrid_db.sql) and
+-- the live database, where all ids are INT UNSIGNED and Java entities map Integer. The live
+-- database was baselined at V8 by Flyway, so V1 was never applied there; this edit only
+-- affects fresh installations and keeps their foreign keys type-compatible with V2-V10.
 
 CREATE TABLE IF NOT EXISTS users (
-  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  public_id CHAR(36) NOT NULL UNIQUE,
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  public_id VARCHAR(36) NOT NULL UNIQUE,
   email VARCHAR(190) NOT NULL UNIQUE,
   phone_number VARCHAR(30) NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
@@ -22,29 +28,29 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE TABLE IF NOT EXISTS roles (
-  id SMALLINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   code VARCHAR(40) NOT NULL UNIQUE,
   name VARCHAR(80) NOT NULL,
   description VARCHAR(255) NULL
 );
 
 CREATE TABLE IF NOT EXISTS permissions (
-  id SMALLINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   code VARCHAR(100) NOT NULL UNIQUE,
   description VARCHAR(255) NULL
 );
 
 CREATE TABLE IF NOT EXISTS role_permissions (
-  role_id SMALLINT UNSIGNED NOT NULL,
-  permission_id SMALLINT UNSIGNED NOT NULL,
+  role_id INT UNSIGNED NOT NULL,
+  permission_id INT UNSIGNED NOT NULL,
   PRIMARY KEY (role_id, permission_id),
   CONSTRAINT fk_role_permissions_role FOREIGN KEY (role_id) REFERENCES roles(id),
   CONSTRAINT fk_role_permissions_permission FOREIGN KEY (permission_id) REFERENCES permissions(id)
 );
 
 CREATE TABLE IF NOT EXISTS user_roles (
-  user_id BIGINT UNSIGNED NOT NULL,
-  role_id SMALLINT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  role_id INT UNSIGNED NOT NULL,
   assigned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, role_id),
   CONSTRAINT fk_user_roles_user FOREIGN KEY (user_id) REFERENCES users(id),
@@ -52,8 +58,8 @@ CREATE TABLE IF NOT EXISTS user_roles (
 );
 
 CREATE TABLE IF NOT EXISTS user_addresses (
-  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  user_id BIGINT UNSIGNED NOT NULL,
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
   label VARCHAR(60) NULL,
   recipient_name VARCHAR(160) NULL,
   phone_number VARCHAR(30) NULL,
@@ -74,8 +80,8 @@ CREATE TABLE IF NOT EXISTS user_addresses (
 );
 
 CREATE TABLE IF NOT EXISTS user_sessions (
-  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  user_id BIGINT UNSIGNED NOT NULL,
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
   refresh_token_hash VARCHAR(255) NOT NULL UNIQUE,
   device_label VARCHAR(160) NULL,
   ip_address VARCHAR(64) NULL,
@@ -89,8 +95,8 @@ CREATE TABLE IF NOT EXISTS user_sessions (
 );
 
 CREATE TABLE IF NOT EXISTS password_resets (
-  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  user_id BIGINT UNSIGNED NOT NULL,
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
   token_hash VARCHAR(255) NOT NULL UNIQUE,
   expires_at DATETIME NOT NULL,
   used_at DATETIME NULL,
@@ -100,8 +106,8 @@ CREATE TABLE IF NOT EXISTS password_resets (
 );
 
 CREATE TABLE IF NOT EXISTS verification_codes (
-  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  user_id BIGINT UNSIGNED NOT NULL,
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
   channel VARCHAR(20) NOT NULL,
   purpose VARCHAR(40) NOT NULL,
   code_hash VARCHAR(255) NOT NULL,
