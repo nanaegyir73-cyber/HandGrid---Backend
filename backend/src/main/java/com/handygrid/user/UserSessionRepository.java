@@ -15,13 +15,13 @@ import org.springframework.stereotype.Repository;
  * Purpose: Spring Data JPA repository for UserSession entities (refresh token tracking and logout revocation).
  */
 @Repository
-public interface UserSessionRepository extends JpaRepository<UserSession, Long> {
+public interface UserSessionRepository extends JpaRepository<UserSession, Integer> {
 
     Optional<UserSession> findByRefreshTokenHash(String refreshTokenHash);
 
-    List<UserSession> findByUserIdAndRevokedAtIsNull(Long userId);
+    List<UserSession> findByUserIdAndRevokedAtIsNull(Integer userId);
 
     @Modifying
     @Query("UPDATE UserSession s SET s.revokedAt = :revokedAt WHERE s.user.id = :userId AND s.revokedAt IS NULL")
-    int revokeAllActiveSessionsForUser(@Param("userId") Long userId, @Param("revokedAt") LocalDateTime revokedAt);
+    int revokeAllActiveSessionsForUser(@Param("userId") Integer userId, @Param("revokedAt") LocalDateTime revokedAt);
 }

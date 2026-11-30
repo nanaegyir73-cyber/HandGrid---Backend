@@ -1,28 +1,59 @@
 package com.handygrid.availability;
 
-import com.handygrid.availability.entity.ProviderHours;
+import com.handygrid.availability.entity.AvailabilityStatus;
 import com.handygrid.availability.entity.ProviderAvailability;
-import com.handygrid.availability.repository.ProviderHoursRepository;
+import com.handygrid.availability.entity.ProviderHours;
 import com.handygrid.availability.repository.ProviderAvailabilityRepository;
+import com.handygrid.availability.repository.ProviderHoursRepository;
+import com.handygrid.booking.BookingRepository;
+import com.handygrid.booking.entity.BookingStatus;
 
 import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Owner: Member 7 (availability) / Member 8 (booking integration)
+ * Purpose: Provider working hours, availability exceptions, bookable slot calculation,
+ * and slot-window validation used by the booking module.
+ *
+ * Booking conflict integration (fixes the previous gap where getAvailableSlots ignored
+ * availability records and existing bookings):
+ * - getAvailableSlots now removes slots that overlap UNAVAILABLE/BLOCKED availability
+ *   records and active bookings (PENDING, CONFIRMED, IN_PROGRESS).
+ * - isWithinWorkingHours / hasBlockingAvailability are used by BookingService so a
+ *   booking can only be created inside published working hours and outside blocked
+ *   windows. BookingService additionally enforces no-overlap against existing bookings.
+ */
 @Service
 public class AvailabilityService {
 
+    /** Default slot length (minutes) used by the public slot calculation. */
+    public static final int DEFAULT_SLOT_MINUTES = 60;
+
+    /** Statuses that occupy a provider's calendar and block new bookings. */
+    public static final List<BookingStatus> ACTIVE_BOOKING_STATUSES = List.of(
+            BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS);
+
+    /** Availability statuses that make a window unbookable. */
+    private static final List<AvailabilityStatus> BLOCKING_AVAILABILITY_STATUSES = List.of(
+            AvailabilityStatus.UNAVAILABLE, AvailabilityStatus.BLOCKED);
+
     private final ProviderHoursRepository providerHoursRepository;
     private final ProviderAvailabilityRepository providerAvailabilityRepository;
+    private final BookingRepository bookingRepository;
 
     public AvailabilityService(
             ProviderHoursRepository providerHoursRepository,
-            ProviderAvailabilityRepository providerAvailabilityRepository) {
+            ProviderAvailabilityRepository providerAvailabilityRepository,
+            BookingRepository bookingRepository) {
 
         this.providerHoursRepository = providerHoursRepository;
         this.providerAvailabilityRepository = providerAvailabilityRepository;
+        this.bookingRepository = bookingRepository;
     }
 
     // Retrieve a provider's working hours

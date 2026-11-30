@@ -10,7 +10,7 @@ import org.springframework.stereotype.Repository;
  * Purpose: Spring Data JPA repository for User entities.
  */
 @Repository
-public interface UserRepository extends JpaRepository<User, Long> {
+public interface UserRepository extends JpaRepository<User, Integer> {
 
     Optional<User> findByEmailIgnoreCase(String email);
 
