@@ -25,16 +25,22 @@ import java.util.Optional;
 
 /**
  * Owner: Member 7 (availability) / Member 8 (booking integration)
- * Purpose: Provider working hours, availability exceptions, bookable slot calculation,
+ * Purpose: Provider working hours, availability exceptions, bookable slot
+ * calculation,
  * and slot-window validation used by the booking module.
  *
- * Booking conflict integration (fixes the previous gap where getAvailableSlots ignored
+ * Booking conflict integration (fixes the previous gap where getAvailableSlots
+ * ignored
  * availability records and existing bookings):
- * - getAvailableSlots now removes slots that overlap UNAVAILABLE/BLOCKED availability
- *   records and active bookings (PENDING, CONFIRMED, IN_PROGRESS).
- * - isWithinWorkingHours / hasBlockingAvailability are used by BookingService so a
- *   booking can only be created inside published working hours and outside blocked
- *   windows. BookingService additionally enforces no-overlap against existing bookings.
+ * - getAvailableSlots now removes slots that overlap UNAVAILABLE/BLOCKED
+ * availability
+ * records and active bookings (PENDING, CONFIRMED, IN_PROGRESS).
+ * - isWithinWorkingHours / hasBlockingAvailability are used by BookingService
+ * so a
+ * booking can only be created inside published working hours and outside
+ * blocked
+ * windows. BookingService additionally enforces no-overlap against existing
+ * bookings.
  */
 @Service
 public class AvailabilityService {
@@ -42,7 +48,9 @@ public class AvailabilityService {
     /** Default slot length (minutes) used by the public slot calculation. */
     public static final int DEFAULT_SLOT_MINUTES = 60;
 
-    /** Standard starting interval (minutes) between consecutive slot start times. */
+    /**
+     * Standard starting interval (minutes) between consecutive slot start times.
+     */
     public static final int DEFAULT_SLOT_INTERVAL_MINUTES = 30;
 
     /** Statuses that occupy a provider's calendar and block new bookings. */
@@ -92,24 +100,24 @@ public class AvailabilityService {
                     "Day of week must be between 1 and 7.");
         }
         if (providerHoursRepository.existsByProviderIdAndDayOfWeek(
-        hours.getProviderId(), hours.getDayOfWeek())) {
+                hours.getProviderId(), hours.getDayOfWeek())) {
 
-    throw new IllegalArgumentException(
-            "Working hours already exist for this provider on this day.");
-}
+            throw new IllegalArgumentException(
+                    "Working hours already exist for this provider on this day.");
+        }
 
-if (Boolean.TRUE.equals(hours.getIsClosed())) {
-    hours.setStartTime(null);
-    hours.setEndTime(null);
-} else {
-    if (hours.getStartTime() == null ||
-            hours.getEndTime() == null ||
-            !hours.getStartTime().isBefore(hours.getEndTime())) {
+        if (Boolean.TRUE.equals(hours.getIsClosed())) {
+            hours.setStartTime(null);
+            hours.setEndTime(null);
+        } else {
+            if (hours.getStartTime() == null ||
+                    hours.getEndTime() == null ||
+                    !hours.getStartTime().isBefore(hours.getEndTime())) {
 
-        throw new IllegalArgumentException(
-                "Opening time must be earlier than closing time.");
-    }
-}
+                throw new IllegalArgumentException(
+                        "Opening time must be earlier than closing time.");
+            }
+        }
 
         return providerHoursRepository.save(hours);
     }
@@ -127,27 +135,27 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
                     "Day of week must be between 1 and 7.");
         }
         if (providerHoursRepository.existsByProviderIdAndDayOfWeekAndIdNot(
-        existing.getProviderId(),
-        updatedHours.getDayOfWeek(),
-        id)) {
+                existing.getProviderId(),
+                updatedHours.getDayOfWeek(),
+                id)) {
 
-    throw new IllegalArgumentException(
-            "Working hours already exist for this provider on this day.");
-}
+            throw new IllegalArgumentException(
+                    "Working hours already exist for this provider on this day.");
+        }
 
         if (Boolean.TRUE.equals(updatedHours.getIsClosed())) {
-    updatedHours.setStartTime(null);
-    updatedHours.setEndTime(null);
-} else {
-    if (updatedHours.getStartTime() == null ||
-            updatedHours.getEndTime() == null ||
-            !updatedHours.getStartTime()
-                    .isBefore(updatedHours.getEndTime())) {
+            updatedHours.setStartTime(null);
+            updatedHours.setEndTime(null);
+        } else {
+            if (updatedHours.getStartTime() == null ||
+                    updatedHours.getEndTime() == null ||
+                    !updatedHours.getStartTime()
+                            .isBefore(updatedHours.getEndTime())) {
 
-        throw new IllegalArgumentException(
-                "Opening time must be earlier than closing time.");
-    }
-}
+                throw new IllegalArgumentException(
+                        "Opening time must be earlier than closing time.");
+            }
+        }
 
         existing.setDayOfWeek(updatedHours.getDayOfWeek());
         existing.setStartTime(updatedHours.getStartTime());
@@ -187,11 +195,11 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
                     "Availability status is required.");
         }
         boolean hasOverlap = providerAvailabilityRepository
-        .existsByProviderIdAndAvailabilityStatusAndStartsAtLessThanAndEndsAtGreaterThan(
-                availability.getProviderId(),
-                availability.getAvailabilityStatus(),
-                availability.getEndsAt(),
-                availability.getStartsAt());
+                .existsByProviderIdAndAvailabilityStatusAndStartsAtLessThanAndEndsAtGreaterThan(
+                        availability.getProviderId(),
+                        availability.getAvailabilityStatus(),
+                        availability.getEndsAt(),
+                        availability.getStartsAt());
 
         if (hasOverlap) {
             throw new IllegalArgumentException(
@@ -220,13 +228,13 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
             throw new IllegalArgumentException(
                     "Availability cannot start in the past.");
         }
-       boolean hasOverlap = providerAvailabilityRepository
-        .existsByProviderIdAndAvailabilityStatusAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
-                existing.getProviderId(),
-                updatedAvailability.getAvailabilityStatus(),
-                id,
-                updatedAvailability.getEndsAt(),
-                updatedAvailability.getStartsAt());
+        boolean hasOverlap = providerAvailabilityRepository
+                .existsByProviderIdAndAvailabilityStatusAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
+                        existing.getProviderId(),
+                        updatedAvailability.getAvailabilityStatus(),
+                        id,
+                        updatedAvailability.getEndsAt(),
+                        updatedAvailability.getStartsAt());
 
         if (hasOverlap) {
             throw new IllegalArgumentException(
@@ -262,7 +270,8 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
     }
 
     /**
-     * Backward-compatible slot calculation using fixed 60-minute slots and intervals.
+     * Backward-compatible slot calculation using fixed 60-minute slots and
+     * intervals.
      */
     public List<LocalDateTime> getAvailableSlots(
             Integer providerId, LocalDate date) {
@@ -270,7 +279,8 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
     }
 
     /**
-     * Overload for provider, service, and date using standard 30-minute starting intervals
+     * Overload for provider, service, and date using standard 30-minute starting
+     * intervals
      * and actual service duration.
      */
     public List<LocalDateTime> getAvailableSlots(
@@ -279,7 +289,8 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
     }
 
     /**
-     * Service-aware slot calculation using standard 30-minute starting intervals and actual
+     * Service-aware slot calculation using standard 30-minute starting intervals
+     * and actual
      * duration resolved from the pricing option or service.
      */
     public List<LocalDateTime> getAvailableSlots(
@@ -329,10 +340,12 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
         LocalDateTime dayStart = date.atStartOfDay();
         LocalDateTime dayEnd = date.plusDays(1).atStartOfDay();
 
-        // Check if provider has active AVAILABLE exceptions on this date for this service (or globally)
+        // Check if provider has active AVAILABLE exceptions on this date for this
+        // service (or globally)
         boolean hasAvailableRecords = availabilityRecords.stream()
                 .filter(record -> record.getAvailabilityStatus() == AvailabilityStatus.AVAILABLE)
-                .filter(record -> record.getServiceId() == null || (serviceId != null && record.getServiceId().equals(serviceId)))
+                .filter(record -> record.getServiceId() == null
+                        || (serviceId != null && record.getServiceId().equals(serviceId)))
                 .anyMatch(record -> record.getStartsAt() != null && record.getEndsAt() != null
                         && record.getStartsAt().isBefore(dayEnd) && record.getEndsAt().isAfter(dayStart));
 
@@ -347,14 +360,16 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
             boolean isBlocked = availabilityRecords.stream()
                     .filter(record -> record.getAvailabilityStatus() == AvailabilityStatus.BLOCKED ||
                             record.getAvailabilityStatus() == AvailabilityStatus.UNAVAILABLE)
-                    .filter(record -> record.getServiceId() == null || (serviceId != null && record.getServiceId().equals(serviceId)))
+                    .filter(record -> record.getServiceId() == null
+                            || (serviceId != null && record.getServiceId().equals(serviceId)))
                     .anyMatch(record -> record.getStartsAt() != null && record.getEndsAt() != null
                             && slotStart.isBefore(record.getEndsAt()) && slotEnd.isAfter(record.getStartsAt()));
 
             // If custom AVAILABLE windows exist, slot must be fully enclosed
             boolean hasAvailableWindow = availabilityRecords.stream()
                     .filter(record -> record.getAvailabilityStatus() == AvailabilityStatus.AVAILABLE)
-                    .filter(record -> record.getServiceId() == null || (serviceId != null && record.getServiceId().equals(serviceId)))
+                    .filter(record -> record.getServiceId() == null
+                            || (serviceId != null && record.getServiceId().equals(serviceId)))
                     .anyMatch(record -> record.getStartsAt() != null && record.getEndsAt() != null
                             && !slotStart.isBefore(record.getStartsAt()) && !slotEnd.isAfter(record.getEndsAt()));
 
@@ -399,13 +414,15 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
     }
 
     /**
-     * Checks whether the given [start, end] window falls entirely within the provider's
+     * Checks whether the given [start, end] window falls entirely within the
+     * provider's
      * published working hours for the day of start.
-     * Rejects bookings outside working hours, on closed days, crossing midnight, or invalid windows.
+     * Rejects bookings outside working hours, on closed days, crossing midnight, or
+     * invalid windows.
      *
      * @param providerId the ID of the provider
-     * @param start the start time of the requested booking
-     * @param end the end time of the requested booking
+     * @param start      the start time of the requested booking
+     * @param end        the end time of the requested booking
      * @return true if the window is within published working hours; false otherwise
      */
     public boolean isWithinWorkingHours(Integer providerId, LocalDateTime start, LocalDateTime end) {
@@ -443,15 +460,16 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
     }
 
     /**
-     * Checks if the provider has any overlapping UNAVAILABLE or BLOCKED availability records
+     * Checks if the provider has any overlapping UNAVAILABLE or BLOCKED
+     * availability records
      * that conflict with the requested [start, end] window.
      * A blocking record with a null serviceId applies to all services.
      * A service-specific blocking record only applies to that service.
      *
      * @param providerId the ID of the provider
-     * @param serviceId the ID of the service (may be null)
-     * @param start the start time of the window
-     * @param end the end time of the window
+     * @param serviceId  the ID of the service (may be null)
+     * @param start      the start time of the window
+     * @param end        the end time of the window
      * @return true if a blocking record overlaps the window; false otherwise
      */
     public boolean hasBlockingAvailability(
