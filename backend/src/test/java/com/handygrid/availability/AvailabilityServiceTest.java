@@ -5,6 +5,12 @@ import com.handygrid.availability.entity.ProviderAvailability;
 import com.handygrid.availability.entity.ProviderHours;
 import com.handygrid.availability.repository.ProviderAvailabilityRepository;
 import com.handygrid.availability.repository.ProviderHoursRepository;
+import com.handygrid.booking.BookingRepository;
+import com.handygrid.booking.entity.BookingStatus;
+import com.handygrid.service.ServicePricingRepository;
+import com.handygrid.service.ServiceRepository;
+import com.handygrid.service.entity.ServiceListing;
+import com.handygrid.service.entity.ServicePricing;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,12 +18,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,6 +40,15 @@ class AvailabilityServiceTest {
 
         @Mock
         private ProviderAvailabilityRepository providerAvailabilityRepository;
+
+        @Mock
+        private BookingRepository bookingRepository;
+
+        @Mock
+        private ServiceRepository serviceRepository;
+
+        @Mock
+        private ServicePricingRepository servicePricingRepository;
 
         @InjectMocks
         private AvailabilityService availabilityService;
@@ -322,5 +339,288 @@ class AvailabilityServiceTest {
                                 .thenReturn(List.of(available, nonOverlapping));
 
                 assertFalse(availabilityService.hasBlockingAvailability(1, 1, start, end));
+        }
+
+        @Test
+        void shouldGenerateSlotsFor45MinuteServiceDuration() {
+                LocalDate date = LocalDate.now().plusDays(5);
+
+                ProviderHours hours = new ProviderHours();
+                hours.setProviderId(1);
+                hours.setDayOfWeek(date.getDayOfWeek().getValue());
+                hours.setStartTime(LocalTime.of(9, 0));
+                hours.setEndTime(LocalTime.of(12, 0));
+                hours.setIsClosed(false);
+
+                ServiceListing service = new ServiceListing();
+                service.setEstimatedDurationMinutes(45);
+
+                when(providerHoursRepository.findByProviderId(1)).thenReturn(List.of(hours));
+                when(providerAvailabilityRepository.findByProviderId(1)).thenReturn(Collections.emptyList());
+                when(serviceRepository.findById(10)).thenReturn(Optional.of(service));
+
+                List<LocalDateTime> result = availabilityService.getAvailableSlots(1, 10, date);
+
+                // 30-min intervals starting at 09:00:
+                // 09:00-09:45, 09:30-10:15, 10:00-10:45, 10:30-11:15, 11:00-11:45
+                // 11:30 would end at 12:15 (> 12:00) so excluded
+                assertEquals(5, result.size());
+                assertEquals(date.atTime(9, 0), result.get(0));
+                assertEquals(date.atTime(9, 30), result.get(1));
+                assertEquals(date.atTime(10, 0), result.get(2));
+                assertEquals(date.atTime(10, 30), result.get(3));
+                assertEquals(date.atTime(11, 0), result.get(4));
+        }
+
+        @Test
+        void shouldGenerateSlotsFor90MinuteServiceDuration() {
+                LocalDate date = LocalDate.now().plusDays(5);
+
+                ProviderHours hours = new ProviderHours();
+                hours.setProviderId(1);
+                hours.setDayOfWeek(date.getDayOfWeek().getValue());
+                hours.setStartTime(LocalTime.of(9, 0));
+                hours.setEndTime(LocalTime.of(12, 0));
+                hours.setIsClosed(false);
+
+                ServiceListing service = new ServiceListing();
+                service.setEstimatedDurationMinutes(90);
+
+                when(providerHoursRepository.findByProviderId(1)).thenReturn(List.of(hours));
+                when(providerAvailabilityRepository.findByProviderId(1)).thenReturn(Collections.emptyList());
+                when(serviceRepository.findById(10)).thenReturn(Optional.of(service));
+
+                List<LocalDateTime> result = availabilityService.getAvailableSlots(1, 10, date);
+
+                // 30-min intervals:
+                // 09:00-10:30, 09:30-11:00, 10:00-11:30, 10:30-12:00
+                // 11:00 would end at 12:30 (> 12:00) so excluded
+                assertEquals(4, result.size());
+                assertEquals(date.atTime(9, 0), result.get(0));
+                assertEquals(date.atTime(9, 30), result.get(1));
+                assertEquals(date.atTime(10, 0), result.get(2));
+                assertEquals(date.atTime(10, 30), result.get(3));
+        }
+
+        @Test
+        void shouldOverrideServiceDurationWithPricingOptionDuration() {
+                LocalDate date = LocalDate.now().plusDays(5);
+
+                ProviderHours hours = new ProviderHours();
+                hours.setProviderId(1);
+                hours.setDayOfWeek(date.getDayOfWeek().getValue());
+                hours.setStartTime(LocalTime.of(9, 0));
+                hours.setEndTime(LocalTime.of(12, 0));
+                hours.setIsClosed(false);
+
+                ServicePricing pricing = new ServicePricing();
+                pricing.setId(100);
+                pricing.setServiceId(10);
+                pricing.setEstimatedDurationMinutes(45);
+
+                when(providerHoursRepository.findByProviderId(1)).thenReturn(List.of(hours));
+                when(providerAvailabilityRepository.findByProviderId(1)).thenReturn(Collections.emptyList());
+                when(servicePricingRepository.findByIdAndServiceIdAndIsActiveTrue(100, 10))
+                                .thenReturn(Optional.of(pricing));
+
+                List<LocalDateTime> result = availabilityService.getAvailableSlots(1, 10, 100, date);
+
+                // 45-min duration overrides default or service duration: 5 slots
+                assertEquals(5, result.size());
+                assertEquals(date.atTime(9, 0), result.get(0));
+                assertEquals(date.atTime(11, 0), result.get(4));
+        }
+
+        @Test
+        void shouldRejectInvalidOrInactivePricingOption() {
+                LocalDate date = LocalDate.now().plusDays(5);
+
+                when(servicePricingRepository.findByIdAndServiceIdAndIsActiveTrue(999, 10))
+                                .thenReturn(Optional.empty());
+
+                assertThrows(ResponseStatusException.class,
+                                () -> availabilityService.getAvailableSlots(1, 10, 999, date));
+        }
+
+        @Test
+        void shouldExcludeBookingConflictsForActiveStatuses() {
+                LocalDate date = LocalDate.now().plusDays(5);
+
+                ProviderHours hours = new ProviderHours();
+                hours.setProviderId(1);
+                hours.setDayOfWeek(date.getDayOfWeek().getValue());
+                hours.setStartTime(LocalTime.of(9, 0));
+                hours.setEndTime(LocalTime.of(12, 0));
+                hours.setIsClosed(false);
+
+                ServiceListing service = new ServiceListing();
+                service.setEstimatedDurationMinutes(60);
+
+                when(providerHoursRepository.findByProviderId(1)).thenReturn(List.of(hours));
+                when(providerAvailabilityRepository.findByProviderId(1)).thenReturn(Collections.emptyList());
+                when(serviceRepository.findById(10)).thenReturn(Optional.of(service));
+
+                // Conflict at 10:00 (e.g. active PENDING/CONFIRMED/IN_PROGRESS booking)
+                when(bookingRepository.hasProviderConflict(
+                                eq(1),
+                                any(LocalDateTime.class),
+                                any(LocalDateTime.class),
+                                eq(AvailabilityService.ACTIVE_BOOKING_STATUSES)))
+                                .thenAnswer(invocation -> {
+                                    LocalDateTime start = invocation.getArgument(1);
+                                    return start.equals(date.atTime(10, 0));
+                                });
+
+                List<LocalDateTime> result = availabilityService.getAvailableSlots(1, 10, date);
+
+                // Available starting at 09:00, 09:30 (if not conflicting), 10:00 is conflicted
+                assertFalse(result.contains(date.atTime(10, 0)));
+                assertTrue(result.contains(date.atTime(9, 0)));
+        }
+
+        @Test
+        void shouldRespectServiceSpecificAvailabilityInSlotGeneration() {
+                LocalDate date = LocalDate.now().plusDays(5);
+
+                ProviderHours hours = new ProviderHours();
+                hours.setProviderId(1);
+                hours.setDayOfWeek(date.getDayOfWeek().getValue());
+                hours.setStartTime(LocalTime.of(9, 0));
+                hours.setEndTime(LocalTime.of(12, 0));
+                hours.setIsClosed(false);
+
+                // Service-specific BLOCKED period for service 5 at 09:30-10:30
+                ProviderAvailability blockedFor5 = new ProviderAvailability();
+                blockedFor5.setProviderId(1);
+                blockedFor5.setServiceId(5);
+                blockedFor5.setStartsAt(date.atTime(9, 30));
+                blockedFor5.setEndsAt(date.atTime(10, 30));
+                blockedFor5.setAvailabilityStatus(AvailabilityStatus.BLOCKED);
+
+                ServiceListing service5 = new ServiceListing();
+                service5.setEstimatedDurationMinutes(60);
+                ServiceListing service6 = new ServiceListing();
+                service6.setEstimatedDurationMinutes(60);
+
+                when(providerHoursRepository.findByProviderId(1)).thenReturn(List.of(hours));
+                when(providerAvailabilityRepository.findByProviderId(1)).thenReturn(List.of(blockedFor5));
+                when(serviceRepository.findById(5)).thenReturn(Optional.of(service5));
+                when(serviceRepository.findById(6)).thenReturn(Optional.of(service6));
+
+                // Query for service 5: slot at 09:30 and 10:00 overlap blocked period, so excluded
+                List<LocalDateTime> slotsFor5 = availabilityService.getAvailableSlots(1, 5, date);
+                assertFalse(slotsFor5.contains(date.atTime(9, 30)));
+                assertFalse(slotsFor5.contains(date.atTime(10, 0)));
+
+                // Query for service 6: NOT blocked by service 5's block
+                List<LocalDateTime> slotsFor6 = availabilityService.getAvailableSlots(1, 6, date);
+                assertTrue(slotsFor6.contains(date.atTime(9, 30)));
+                assertTrue(slotsFor6.contains(date.atTime(10, 0)));
+        }
+
+        @Test
+        void shouldExcludeGlobalBlockedPeriodForAllServices() {
+                LocalDate date = LocalDate.now().plusDays(5);
+
+                ProviderHours hours = new ProviderHours();
+                hours.setProviderId(1);
+                hours.setDayOfWeek(date.getDayOfWeek().getValue());
+                hours.setStartTime(LocalTime.of(9, 0));
+                hours.setEndTime(LocalTime.of(12, 0));
+                hours.setIsClosed(false);
+
+                // Global UNAVAILABLE period (serviceId = null)
+                ProviderAvailability globalBlock = new ProviderAvailability();
+                globalBlock.setProviderId(1);
+                globalBlock.setServiceId(null);
+                globalBlock.setStartsAt(date.atTime(10, 0));
+                globalBlock.setEndsAt(date.atTime(11, 0));
+                globalBlock.setAvailabilityStatus(AvailabilityStatus.UNAVAILABLE);
+
+                ServiceListing service = new ServiceListing();
+                service.setEstimatedDurationMinutes(60);
+
+                when(providerHoursRepository.findByProviderId(1)).thenReturn(List.of(hours));
+                when(providerAvailabilityRepository.findByProviderId(1)).thenReturn(List.of(globalBlock));
+                when(serviceRepository.findById(5)).thenReturn(Optional.of(service));
+
+                List<LocalDateTime> slots = availabilityService.getAvailableSlots(1, 5, date);
+                assertFalse(slots.contains(date.atTime(10, 0)));
+        }
+
+        @Test
+        void shouldRestrictSlotsToCustomAvailableWindows() {
+                LocalDate date = LocalDate.now().plusDays(5);
+
+                ProviderHours hours = new ProviderHours();
+                hours.setProviderId(1);
+                hours.setDayOfWeek(date.getDayOfWeek().getValue());
+                hours.setStartTime(LocalTime.of(9, 0));
+                hours.setEndTime(LocalTime.of(17, 0));
+                hours.setIsClosed(false);
+
+                // AVAILABLE window only between 10:00 and 11:30
+                ProviderAvailability customAvailable = new ProviderAvailability();
+                customAvailable.setProviderId(1);
+                customAvailable.setStartsAt(date.atTime(10, 0));
+                customAvailable.setEndsAt(date.atTime(11, 30));
+                customAvailable.setAvailabilityStatus(AvailabilityStatus.AVAILABLE);
+
+                ServiceListing service = new ServiceListing();
+                service.setEstimatedDurationMinutes(45);
+
+                when(providerHoursRepository.findByProviderId(1)).thenReturn(List.of(hours));
+                when(providerAvailabilityRepository.findByProviderId(1)).thenReturn(List.of(customAvailable));
+                when(serviceRepository.findById(5)).thenReturn(Optional.of(service));
+
+                List<LocalDateTime> slots = availabilityService.getAvailableSlots(1, 5, date);
+
+                // Only slots fully within 10:00-11:30 (45m):
+                // 10:00-10:45 (in window), 10:30-11:15 (in window)
+                // 09:00, 09:30, 11:00 (ends 11:45 > 11:30) are excluded
+                assertEquals(2, slots.size());
+                assertTrue(slots.contains(date.atTime(10, 0)));
+                assertTrue(slots.contains(date.atTime(10, 30)));
+        }
+
+        @Test
+        void shouldReturnEmptyListWhenClosed() {
+                LocalDate date = LocalDate.now().plusDays(5);
+
+                ProviderHours hours = new ProviderHours();
+                hours.setProviderId(1);
+                hours.setDayOfWeek(date.getDayOfWeek().getValue());
+                hours.setIsClosed(true);
+
+                ServiceListing service = new ServiceListing();
+                service.setEstimatedDurationMinutes(60);
+
+                when(serviceRepository.findById(5)).thenReturn(Optional.of(service));
+                when(providerHoursRepository.findByProviderId(1)).thenReturn(List.of(hours));
+
+                List<LocalDateTime> slots = availabilityService.getAvailableSlots(1, 5, date);
+                assertTrue(slots.isEmpty());
+        }
+
+        @Test
+        void shouldPreserveBackwardCompatibilityForTwoParamCall() {
+                LocalDate date = LocalDate.now().plusDays(5);
+
+                ProviderHours hours = new ProviderHours();
+                hours.setProviderId(1);
+                hours.setDayOfWeek(date.getDayOfWeek().getValue());
+                hours.setStartTime(LocalTime.of(9, 0));
+                hours.setEndTime(LocalTime.of(12, 0));
+                hours.setIsClosed(false);
+
+                when(providerHoursRepository.findByProviderId(1)).thenReturn(List.of(hours));
+                when(providerAvailabilityRepository.findByProviderId(1)).thenReturn(Collections.emptyList());
+
+                // Legacy 2-param call: 60-min interval and 60-min slots -> 09:00, 10:00, 11:00
+                List<LocalDateTime> slots = availabilityService.getAvailableSlots(1, date);
+                assertEquals(3, slots.size());
+                assertEquals(date.atTime(9, 0), slots.get(0));
+                assertEquals(date.atTime(10, 0), slots.get(1));
+                assertEquals(date.atTime(11, 0), slots.get(2));
         }
 }

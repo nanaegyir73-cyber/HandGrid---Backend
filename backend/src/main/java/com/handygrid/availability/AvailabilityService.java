@@ -7,13 +7,21 @@ import com.handygrid.availability.repository.ProviderAvailabilityRepository;
 import com.handygrid.availability.repository.ProviderHoursRepository;
 import com.handygrid.booking.BookingRepository;
 import com.handygrid.booking.entity.BookingStatus;
+import com.handygrid.service.ServicePricingRepository;
+import com.handygrid.service.ServiceRepository;
+import com.handygrid.service.entity.ServiceListing;
+import com.handygrid.service.entity.ServicePricing;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Owner: Member 7 (availability) / Member 8 (booking integration)
@@ -34,6 +42,9 @@ public class AvailabilityService {
     /** Default slot length (minutes) used by the public slot calculation. */
     public static final int DEFAULT_SLOT_MINUTES = 60;
 
+    /** Standard starting interval (minutes) between consecutive slot start times. */
+    public static final int DEFAULT_SLOT_INTERVAL_MINUTES = 30;
+
     /** Statuses that occupy a provider's calendar and block new bookings. */
     public static final List<BookingStatus> ACTIVE_BOOKING_STATUSES = List.of(
             BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS);
@@ -45,15 +56,21 @@ public class AvailabilityService {
     private final ProviderHoursRepository providerHoursRepository;
     private final ProviderAvailabilityRepository providerAvailabilityRepository;
     private final BookingRepository bookingRepository;
+    private final ServiceRepository serviceRepository;
+    private final ServicePricingRepository servicePricingRepository;
 
     public AvailabilityService(
             ProviderHoursRepository providerHoursRepository,
             ProviderAvailabilityRepository providerAvailabilityRepository,
-            BookingRepository bookingRepository) {
+            BookingRepository bookingRepository,
+            ServiceRepository serviceRepository,
+            ServicePricingRepository servicePricingRepository) {
 
         this.providerHoursRepository = providerHoursRepository;
         this.providerAvailabilityRepository = providerAvailabilityRepository;
         this.bookingRepository = bookingRepository;
+        this.serviceRepository = serviceRepository;
+        this.servicePricingRepository = servicePricingRepository;
     }
 
     // Retrieve a provider's working hours
@@ -244,69 +261,141 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
         providerHoursRepository.deleteById(id);
     }
 
+    /**
+     * Backward-compatible slot calculation using fixed 60-minute slots and intervals.
+     */
     public List<LocalDateTime> getAvailableSlots(
             Integer providerId, LocalDate date) {
+        return calculateSlots(providerId, null, null, date, DEFAULT_SLOT_MINUTES, DEFAULT_SLOT_MINUTES);
+    }
+
+    /**
+     * Overload for provider, service, and date using standard 30-minute starting intervals
+     * and actual service duration.
+     */
+    public List<LocalDateTime> getAvailableSlots(
+            Integer providerId, Integer serviceId, LocalDate date) {
+        return getAvailableSlots(providerId, serviceId, null, date);
+    }
+
+    /**
+     * Service-aware slot calculation using standard 30-minute starting intervals and actual
+     * duration resolved from the pricing option or service.
+     */
+    public List<LocalDateTime> getAvailableSlots(
+            Integer providerId, Integer serviceId, Integer pricingOptionId, LocalDate date) {
+        return calculateSlots(providerId, serviceId, pricingOptionId, date, null, DEFAULT_SLOT_INTERVAL_MINUTES);
+    }
+
+    private List<LocalDateTime> calculateSlots(
+            Integer providerId, Integer serviceId, Integer pricingOptionId, LocalDate date,
+            Integer fixedDurationMinutes, int stepMinutes) {
+
+        if (providerId == null || date == null) {
+            return Collections.emptyList();
+        }
+
+        int durationMinutes = fixedDurationMinutes != null
+                ? fixedDurationMinutes
+                : resolveDurationMinutes(serviceId, pricingOptionId);
 
         List<ProviderHours> workingHours = providerHoursRepository.findByProviderId(providerId);
+        if (workingHours == null || workingHours.isEmpty()) {
+            return Collections.emptyList();
+        }
 
         int dayOfWeek = date.getDayOfWeek().getValue();
-
         ProviderHours hours = workingHours.stream()
-                .filter(h -> h.getDayOfWeek() == dayOfWeek)
+                .filter(h -> h.getDayOfWeek() != null && h.getDayOfWeek() == dayOfWeek)
                 .findFirst()
                 .orElse(null);
 
-        List<LocalDateTime> slots = new java.util.ArrayList<>();
-
-        if (hours == null || Boolean.TRUE.equals(hours.getIsClosed())) {
-            return slots;
+        if (hours == null || Boolean.TRUE.equals(hours.getIsClosed())
+                || hours.getStartTime() == null || hours.getEndTime() == null) {
+            return Collections.emptyList();
         }
 
+        List<LocalDateTime> slots = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
 
-        LocalTime start = hours.getStartTime();
-        LocalTime end = hours.getEndTime();
+        LocalTime cursor = hours.getStartTime();
+        LocalTime closingTime = hours.getEndTime();
 
         List<ProviderAvailability> availabilityRecords = providerAvailabilityRepository.findByProviderId(providerId);
+        if (availabilityRecords == null) {
+            availabilityRecords = Collections.emptyList();
+        }
 
         LocalDateTime dayStart = date.atStartOfDay();
         LocalDateTime dayEnd = date.plusDays(1).atStartOfDay();
 
+        // Check if provider has active AVAILABLE exceptions on this date for this service (or globally)
         boolean hasAvailableRecords = availabilityRecords.stream()
-                .filter(record -> record
-                        .getAvailabilityStatus() == com.handygrid.availability.entity.AvailabilityStatus.AVAILABLE)
-                .anyMatch(record -> record.getStartsAt().isBefore(dayEnd) &&
-                        record.getEndsAt().isAfter(dayStart));
+                .filter(record -> record.getAvailabilityStatus() == AvailabilityStatus.AVAILABLE)
+                .filter(record -> record.getServiceId() == null || (serviceId != null && record.getServiceId().equals(serviceId)))
+                .anyMatch(record -> record.getStartsAt() != null && record.getEndsAt() != null
+                        && record.getStartsAt().isBefore(dayEnd) && record.getEndsAt().isAfter(dayStart));
 
-        while (!start.plusMinutes(60).isAfter(end)) {
+        while (!cursor.plusMinutes(durationMinutes).isAfter(closingTime)) {
+            LocalDateTime slotStart = date.atTime(cursor);
+            LocalDateTime slotEnd = slotStart.plusMinutes(durationMinutes);
 
-            LocalDateTime slotStart = date.atTime(start);
-            LocalDateTime slotEnd = slotStart.plusMinutes(60);
+            // Accept only future slots; past slots are excluded
+            boolean isFuture = slotStart.isAfter(now);
 
-            boolean isPast = !slotStart.isAfter(now);
-
+            // Exclude UNAVAILABLE and BLOCKED records (service-specific rules apply)
             boolean isBlocked = availabilityRecords.stream()
-                    .filter(record -> record
-                            .getAvailabilityStatus() == com.handygrid.availability.entity.AvailabilityStatus.BLOCKED ||
-                            record.getAvailabilityStatus() == com.handygrid.availability.entity.AvailabilityStatus.UNAVAILABLE)
-                    .anyMatch(record -> slotStart.isBefore(record.getEndsAt()) &&
-                            slotEnd.isAfter(record.getStartsAt()));
+                    .filter(record -> record.getAvailabilityStatus() == AvailabilityStatus.BLOCKED ||
+                            record.getAvailabilityStatus() == AvailabilityStatus.UNAVAILABLE)
+                    .filter(record -> record.getServiceId() == null || (serviceId != null && record.getServiceId().equals(serviceId)))
+                    .anyMatch(record -> record.getStartsAt() != null && record.getEndsAt() != null
+                            && slotStart.isBefore(record.getEndsAt()) && slotEnd.isAfter(record.getStartsAt()));
 
+            // If custom AVAILABLE windows exist, slot must be fully enclosed
             boolean hasAvailableWindow = availabilityRecords.stream()
-                    .filter(record -> record
-                            .getAvailabilityStatus() == com.handygrid.availability.entity.AvailabilityStatus.AVAILABLE)
-                    .anyMatch(record -> !slotStart.isBefore(record.getStartsAt()) &&
-                            !slotEnd.isAfter(record.getEndsAt()));
+                    .filter(record -> record.getAvailabilityStatus() == AvailabilityStatus.AVAILABLE)
+                    .filter(record -> record.getServiceId() == null || (serviceId != null && record.getServiceId().equals(serviceId)))
+                    .anyMatch(record -> record.getStartsAt() != null && record.getEndsAt() != null
+                            && !slotStart.isBefore(record.getStartsAt()) && !slotEnd.isAfter(record.getEndsAt()));
 
-            if (!isPast && !isBlocked &&
-                    (!hasAvailableRecords || hasAvailableWindow)) {
+            // Exclude active bookings (PENDING, CONFIRMED, IN_PROGRESS)
+            boolean hasBookingConflict = bookingRepository.hasProviderConflict(
+                    providerId, slotStart, slotEnd, ACTIVE_BOOKING_STATUSES);
+
+            if (isFuture && !isBlocked && !hasBookingConflict && (!hasAvailableRecords || hasAvailableWindow)) {
                 slots.add(slotStart);
             }
 
-            start = start.plusMinutes(60);
+            cursor = cursor.plusMinutes(stepMinutes);
         }
 
         return slots;
+    }
+
+    private int resolveDurationMinutes(Integer serviceId, Integer pricingOptionId) {
+        if (pricingOptionId != null) {
+            if (serviceId == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "serviceId is required when pricingOptionId is specified");
+            }
+            ServicePricing pricing = servicePricingRepository
+                    .findByIdAndServiceIdAndIsActiveTrue(pricingOptionId, serviceId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "pricingOptionId does not reference an active pricing option of this service"));
+            if (pricing.getEstimatedDurationMinutes() != null && pricing.getEstimatedDurationMinutes() > 0) {
+                return pricing.getEstimatedDurationMinutes();
+            }
+        }
+
+        if (serviceId != null) {
+            ServiceListing service = serviceRepository.findById(serviceId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Service not found"));
+            if (service.getEstimatedDurationMinutes() != null && service.getEstimatedDurationMinutes() > 0) {
+                return service.getEstimatedDurationMinutes();
+            }
+        }
+
+        return DEFAULT_SLOT_MINUTES;
     }
 
     /**
