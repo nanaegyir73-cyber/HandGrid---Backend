@@ -9,14 +9,16 @@ public interface ProviderAvailabilityRepository extends JpaRepository<ProviderAv
 
     List<ProviderAvailability> findByProviderIdAndServiceId(Integer providerId, Integer serviceId);
 
-    boolean existsByProviderIdAndStartsAtLessThanAndEndsAtGreaterThan(
-            Integer providerId,
-            java.time.LocalDateTime endsAt,
-            java.time.LocalDateTime startsAt);
+   boolean existsByProviderIdAndAvailabilityStatusAndStartsAtLessThanAndEndsAtGreaterThan(
+        Integer providerId,
+        com.handygrid.availability.entity.AvailabilityStatus status,
+        java.time.LocalDateTime endsAt,
+        java.time.LocalDateTime startsAt);
 
-    boolean existsByProviderIdAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
-            Integer providerId,
-            Integer id,
-            java.time.LocalDateTime endsAt,
-            java.time.LocalDateTime startsAt);
+boolean existsByProviderIdAndAvailabilityStatusAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
+        Integer providerId,
+        com.handygrid.availability.entity.AvailabilityStatus status,
+        Integer id,
+        java.time.LocalDateTime endsAt,
+        java.time.LocalDateTime startsAt);
 }

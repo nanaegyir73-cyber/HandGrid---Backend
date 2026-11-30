@@ -161,8 +161,11 @@ class AvailabilityServiceTest {
                 availability.setAvailabilityStatus(AvailabilityStatus.AVAILABLE);
 
                 when(providerAvailabilityRepository
-                                .existsByProviderIdAndStartsAtLessThanAndEndsAtGreaterThan(
-                                                eq(1), any(LocalDateTime.class), any(LocalDateTime.class)))
+                                .existsByProviderIdAndAvailabilityStatusAndStartsAtLessThanAndEndsAtGreaterThan(
+                                                eq(1),
+                                                eq(AvailabilityStatus.AVAILABLE),
+                                                any(LocalDateTime.class),
+                                                any(LocalDateTime.class)))
                                 .thenReturn(true);
 
                 assertThrows(IllegalArgumentException.class,
@@ -187,8 +190,11 @@ class AvailabilityServiceTest {
                                 .thenReturn(java.util.Optional.of(existing));
 
                 when(providerAvailabilityRepository
-                                .existsByProviderIdAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
-                                                eq(1), eq(id), any(LocalDateTime.class),
+                                .existsByProviderIdAndAvailabilityStatusAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
+                                                eq(1),
+                                                eq(AvailabilityStatus.AVAILABLE),
+                                                eq(id),
+                                                any(LocalDateTime.class),
                                                 any(LocalDateTime.class)))
                                 .thenReturn(true);
 

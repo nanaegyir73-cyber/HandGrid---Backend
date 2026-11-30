@@ -118,10 +118,11 @@ public class AvailabilityService {
                     "Availability status is required.");
         }
         boolean hasOverlap = providerAvailabilityRepository
-                .existsByProviderIdAndStartsAtLessThanAndEndsAtGreaterThan(
-                        availability.getProviderId(),
-                        availability.getEndsAt(),
-                        availability.getStartsAt());
+        .existsByProviderIdAndAvailabilityStatusAndStartsAtLessThanAndEndsAtGreaterThan(
+                availability.getProviderId(),
+                availability.getAvailabilityStatus(),
+                availability.getEndsAt(),
+                availability.getStartsAt());
 
         if (hasOverlap) {
             throw new IllegalArgumentException(
@@ -150,12 +151,13 @@ public class AvailabilityService {
             throw new IllegalArgumentException(
                     "Availability cannot start in the past.");
         }
-        boolean hasOverlap = providerAvailabilityRepository
-                .existsByProviderIdAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
-                        existing.getProviderId(),
-                        id,
-                        updatedAvailability.getEndsAt(),
-                        updatedAvailability.getStartsAt());
+       boolean hasOverlap = providerAvailabilityRepository
+        .existsByProviderIdAndAvailabilityStatusAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
+                existing.getProviderId(),
+                updatedAvailability.getAvailabilityStatus(),
+                id,
+                updatedAvailability.getEndsAt(),
+                updatedAvailability.getStartsAt());
 
         if (hasOverlap) {
             throw new IllegalArgumentException(
