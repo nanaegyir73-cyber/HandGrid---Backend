@@ -23,7 +23,7 @@ public class UserSession {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private Integer id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
@@ -61,11 +61,11 @@ public class UserSession {
         return revokedAt == null && expiresAt != null && expiresAt.isAfter(LocalDateTime.now(ZoneOffset.UTC));
     }
 
-    public Long getId() {
+    public Integer getId() {
         return id;
     }
 
-    public void setId(Long id) {
+    public void setId(Integer id) {
         this.id = id;
     }
 

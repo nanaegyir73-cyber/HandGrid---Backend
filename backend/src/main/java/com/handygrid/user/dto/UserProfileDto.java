@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
  */
 public class UserProfileDto {
 
-    private Long id;
+    private Integer id;
     private String publicId;
     private String uid;
     private String email;
@@ -59,11 +59,11 @@ public class UserProfileDto {
         return dto;
     }
 
-    public Long getId() {
+    public Integer getId() {
         return id;
     }
 
-    public void setId(Long id) {
+    public void setId(Integer id) {
         this.id = id;
     }
 
