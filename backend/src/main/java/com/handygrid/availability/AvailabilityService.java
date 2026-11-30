@@ -43,16 +43,25 @@ public class AvailabilityService {
             throw new IllegalArgumentException(
                     "Day of week must be between 1 and 7.");
         }
+        if (providerHoursRepository.existsByProviderIdAndDayOfWeek(
+        hours.getProviderId(), hours.getDayOfWeek())) {
 
-        if (!Boolean.TRUE.equals(hours.getIsClosed())) {
-            if (hours.getStartTime() == null ||
-                    hours.getEndTime() == null ||
-                    !hours.getStartTime().isBefore(hours.getEndTime())) {
+    throw new IllegalArgumentException(
+            "Working hours already exist for this provider on this day.");
+}
 
-                throw new IllegalArgumentException(
-                        "Opening time must be earlier than closing time.");
-            }
-        }
+if (Boolean.TRUE.equals(hours.getIsClosed())) {
+    hours.setStartTime(null);
+    hours.setEndTime(null);
+} else {
+    if (hours.getStartTime() == null ||
+            hours.getEndTime() == null ||
+            !hours.getStartTime().isBefore(hours.getEndTime())) {
+
+        throw new IllegalArgumentException(
+                "Opening time must be earlier than closing time.");
+    }
+}
 
         return providerHoursRepository.save(hours);
     }
@@ -69,16 +78,28 @@ public class AvailabilityService {
             throw new IllegalArgumentException(
                     "Day of week must be between 1 and 7.");
         }
+        if (providerHoursRepository.existsByProviderIdAndDayOfWeekAndIdNot(
+        existing.getProviderId(),
+        updatedHours.getDayOfWeek(),
+        id)) {
 
-        if (!Boolean.TRUE.equals(updatedHours.getIsClosed())) {
-            if (updatedHours.getStartTime() == null ||
-                    updatedHours.getEndTime() == null ||
-                    !updatedHours.getStartTime()
-                            .isBefore(updatedHours.getEndTime())) {
-                throw new IllegalArgumentException(
-                        "Opening time must be earlier than closing time.");
-            }
-        }
+    throw new IllegalArgumentException(
+            "Working hours already exist for this provider on this day.");
+}
+
+        if (Boolean.TRUE.equals(updatedHours.getIsClosed())) {
+    updatedHours.setStartTime(null);
+    updatedHours.setEndTime(null);
+} else {
+    if (updatedHours.getStartTime() == null ||
+            updatedHours.getEndTime() == null ||
+            !updatedHours.getStartTime()
+                    .isBefore(updatedHours.getEndTime())) {
+
+        throw new IllegalArgumentException(
+                "Opening time must be earlier than closing time.");
+    }
+}
 
         existing.setDayOfWeek(updatedHours.getDayOfWeek());
         existing.setStartTime(updatedHours.getStartTime());
