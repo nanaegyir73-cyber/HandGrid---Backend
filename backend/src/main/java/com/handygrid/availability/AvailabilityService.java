@@ -308,4 +308,80 @@ if (Boolean.TRUE.equals(hours.getIsClosed())) {
 
         return slots;
     }
+
+    /**
+     * Checks whether the given [start, end] window falls entirely within the provider's
+     * published working hours for the day of start.
+     * Rejects bookings outside working hours, on closed days, crossing midnight, or invalid windows.
+     *
+     * @param providerId the ID of the provider
+     * @param start the start time of the requested booking
+     * @param end the end time of the requested booking
+     * @return true if the window is within published working hours; false otherwise
+     */
+    public boolean isWithinWorkingHours(Integer providerId, LocalDateTime start, LocalDateTime end) {
+        if (providerId == null || start == null || end == null || !start.isBefore(end)) {
+            return false;
+        }
+
+        if (!start.toLocalDate().equals(end.toLocalDate())) {
+            return false;
+        }
+
+        int dayOfWeek = start.getDayOfWeek().getValue();
+        List<ProviderHours> workingHours = providerHoursRepository.findByProviderId(providerId);
+        if (workingHours == null || workingHours.isEmpty()) {
+            return false;
+        }
+
+        ProviderHours hours = workingHours.stream()
+                .filter(h -> h.getDayOfWeek() != null && h.getDayOfWeek() == dayOfWeek)
+                .findFirst()
+                .orElse(null);
+
+        if (hours == null || Boolean.TRUE.equals(hours.getIsClosed())) {
+            return false;
+        }
+
+        if (hours.getStartTime() == null || hours.getEndTime() == null) {
+            return false;
+        }
+
+        LocalTime startTime = start.toLocalTime();
+        LocalTime endTime = end.toLocalTime();
+
+        return !startTime.isBefore(hours.getStartTime()) && !endTime.isAfter(hours.getEndTime());
+    }
+
+    /**
+     * Checks if the provider has any overlapping UNAVAILABLE or BLOCKED availability records
+     * that conflict with the requested [start, end] window.
+     * A blocking record with a null serviceId applies to all services.
+     * A service-specific blocking record only applies to that service.
+     *
+     * @param providerId the ID of the provider
+     * @param serviceId the ID of the service (may be null)
+     * @param start the start time of the window
+     * @param end the end time of the window
+     * @return true if a blocking record overlaps the window; false otherwise
+     */
+    public boolean hasBlockingAvailability(
+            Integer providerId, Integer serviceId, LocalDateTime start, LocalDateTime end) {
+
+        if (providerId == null || start == null || end == null || !start.isBefore(end)) {
+            return false;
+        }
+
+        List<ProviderAvailability> records = providerAvailabilityRepository.findByProviderId(providerId);
+        if (records == null || records.isEmpty()) {
+            return false;
+        }
+
+        return records.stream()
+                .filter(record -> record.getAvailabilityStatus() == AvailabilityStatus.UNAVAILABLE
+                        || record.getAvailabilityStatus() == AvailabilityStatus.BLOCKED)
+                .filter(record -> record.getStartsAt() != null && record.getEndsAt() != null
+                        && start.isBefore(record.getEndsAt()) && end.isAfter(record.getStartsAt()))
+                .anyMatch(record -> record.getServiceId() == null || record.getServiceId().equals(serviceId));
+    }
 }
