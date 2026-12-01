@@ -1,9 +1,15 @@
--
+develop
+
       
 
 CREATE DATABASE IF NOT EXISTS locallink_db
   CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE locallink_db;
+
+CREATE DATABASE IF NOT EXISTS handygrid
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+USE handygrid;
+ main
 
 SET time_zone = '+00:00';
 
@@ -13,6 +19,7 @@ SET time_zone = '+00:00';
 
 CREATE TABLE users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+develop
   public_id VARCHAR(16) NOT NULL UNIQUE,
   email NVARCHAR(30) NOT NULL UNIQUE,
   phone_number NVARCHAR(15) NULL UNIQUE,
@@ -35,13 +42,43 @@ CREATE TABLE roles (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   code NVARCHAR(10) NOT NULL UNIQUE,
   name NVARCHAR(20) NOT NULL,
+
+  public_id CHAR(15) NOT NULL UNIQUE,
+  email VARCHAR(25) NOT NULL UNIQUE,
+  phone_number VARCHAR(14) NULL UNIQUE,
+  password_hash VARCHAR(10) NOT NULL,
+  first_name VARCHAR(10) NOT NULL,
+  last_name VARCHAR(30) NOT NULL,
+  profile_image_url VARCHAR(512) NULL,
+  account_status ENUM('PENDING','ACTIVE','SUSPENDED','BANNED','DEACTIVATED') NOT NULL DEFAULT 'PENDING',
+  email_verified_at DATETIME(3) NULL,
+  phone_verified_at DATETIME(3) NULL,
+  last_login_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  deleted_at DATETIME(3) NULL,
+  INDEX idx_users_status (account_status),
+  INDEX idx_users_name (last_name, first_name),
+  INDEX idx_users_deleted_at (deleted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE roles (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(10) NOT NULL UNIQUE,
+  name VARCHAR(20) NOT NULL,
+main
   description VARCHAR(100) NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE permissions (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ develop
   code NVARCHAR(10) NOT NULL UNIQUE,
   description NVARCHAR(100) NULL
+
+  code VARCHAR(10) NOT NULL UNIQUE,
+  description VARCHAR(100) NULL
+main
 ) ENGINE=InnoDB;
 
 CREATE TABLE role_permissions (
