@@ -20,9 +20,11 @@ public class LocationUpdateRequest {
     private BigDecimal longitude;
 
     @DecimalMin(value = "0", message = "accuracyMeters cannot be negative")
+    @DecimalMax(value = "999999.99", message = "accuracyMeters must not exceed 999999.99")
     private BigDecimal accuracyMeters;
 
     @DecimalMin(value = "0", message = "speedMps cannot be negative")
+    @DecimalMax(value = "999999.99", message = "speedMps must not exceed 999999.99")
     private BigDecimal speedMps;
 
     @DecimalMin(value = "0", message = "headingDegrees must be at least 0")
