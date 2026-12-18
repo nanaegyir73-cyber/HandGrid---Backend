@@ -7,6 +7,7 @@ import com.handygrid.availability.entity.ProviderHours;
 import com.handygrid.booking.entity.Booking;
 import com.handygrid.booking.entity.BookingRequest;
 import com.handygrid.booking.entity.BookingStatusHistory;
+import com.handygrid.category.entity.Category;
 import com.handygrid.provider.entity.ProviderProfile;
 import com.handygrid.service.entity.ServiceListing;
 import com.handygrid.service.entity.ServicePricing;
@@ -63,7 +64,7 @@ class MysqlSchemaMigrationIT {
     /** Every @Entity in the application; keep in sync when entities are added. */
     private static final List<Class<?>> ENTITY_CLASSES = List.of(
             User.class, Role.class, UserSession.class,
-            ProviderProfile.class,
+            ProviderProfile.class, Category.class,
             ServiceListing.class, ServicePricing.class,
             Booking.class, BookingRequest.class, BookingStatusHistory.class,
             ProviderHours.class, ProviderAvailability.class);
