@@ -5,6 +5,7 @@ import Dashboard from './pages/Dashboard.jsx'
 import Profile from './pages/Profile.jsx'
 import Availability from './pages/Availability.jsx'
 import Jobs from './pages/Jobs.jsx'
+import { previewJobs, previewProfile } from './data/previewJobs.js'
 import './App.css'
 
 const NAV_ITEMS = [
@@ -14,6 +15,8 @@ const NAV_ITEMS = [
   ['jobs', 'bi-list-check', 'Jobs'],
 ]
 
+const PREVIEW_MODE = new URLSearchParams(window.location.search).get('preview') === 'jobs'
+
 function errorMessage(error) {
   if (error instanceof ApiError && error.errors?.length) {
     return `${error.message}: ${error.errors.join(', ')}`
@@ -22,7 +25,7 @@ function errorMessage(error) {
 }
 
 export default function App() {
-  const [activePage, setActivePage] = useState('dashboard')
+  const [activePage, setActivePage] = useState(PREVIEW_MODE ? 'jobs' : 'dashboard')
   const [profile, setProfile] = useState(null)
   const [jobs, setJobs] = useState([])
   const [loading, setLoading] = useState(true)
@@ -37,6 +40,13 @@ export default function App() {
   )
 
   async function loadProviderData() {
+    if (PREVIEW_MODE) {
+      setProfile(previewProfile)
+      setJobs(previewJobs)
+      setLoading(false)
+      return
+    }
+
     setLoading(true)
     setError('')
     const [profileResult, jobsResult] = await Promise.allSettled([
@@ -102,6 +112,28 @@ export default function App() {
     setError('')
     setNotice('')
     try {
+      if (PREVIEW_MODE) {
+        const statusByAction = {
+          accept: 'CONFIRMED',
+          reject: 'REJECTED',
+          start: 'IN_PROGRESS',
+          complete: 'COMPLETED',
+        }
+        setJobs((current) =>
+          current.map((job) =>
+            job.id === id
+              ? {
+                  ...job,
+                  status: statusByAction[action],
+                  cancellationReason: action === 'reject' ? reason : job.cancellationReason,
+                }
+              : job,
+          ),
+        )
+        setNotice(`Job ${action === 'complete' ? 'completed' : `${action}ed`} successfully.`)
+        return
+      }
+
       await providerApi.transitionJob(id, action, reason)
       const updatedJobs = await providerApi.getJobs()
       setJobs(Array.isArray(updatedJobs) ? updatedJobs : [])
